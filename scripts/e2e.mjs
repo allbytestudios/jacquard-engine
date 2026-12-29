@@ -1,0 +1,681 @@
+// Tries the built playground in Edge. Run with `npm run e2e`, or after a build
+// `node scripts/e2e.mjs debugs teaches` for only some parts. Screenshots go to the folder in E2E_SHOTS, if set.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright-core";
+import { preview } from "vite";
+
+const source = async (path) => (await readFile(`packages/games/src/tictactoe/${path}`, "utf8")).replaceAll("\r\n", "\n");
+const lineOf = (text, part) => text.split("\n").findIndex((line) => line.includes(part)) + 1;
+const PLACE = 0.18, INVALID = 0.3, WIN = 1.1, DRAW = 0.9; // sound effects, by length in seconds
+
+const server = await preview({ root: "apps/playground", preview: { port: 4173, strictPort: true } });
+const browser = await chromium.launch({ channel: "msedge" });
+
+/** Opens the playground in its own page, with helpers for using it. */
+async function open() {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  // Everything must come from the site itself.
+  page.on("request", (request) => {
+    if (!/^(http:\/\/localhost:4173\/|data:|blob:|about:)/.test(request.url())) errors.push(`Outside request: ${request.url()}`);
+  });
+  // Records each sound played, in every frame.
+  await page.addInitScript(() => {
+    window.played = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.played.push({ seconds: Number(this.buffer.duration.toFixed(2)), loop: this.loop });
+      window.audio = this.context;
+      return start.apply(this, args);
+    };
+  });
+  // The studio must work on a site that forbids building code from strings (no 'unsafe-eval').
+  await page.route("**/", async (route) => {
+    const response = await route.fetch();
+    const policy = "script-src 'self' 'unsafe-inline' blob:";
+    await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": policy } });
+  });
+  page.setDefaultTimeout(10_000);
+  await page.goto("http://localhost:4173/#tic-tac-toe");
+
+  const canvas = page.frameLocator("iframe[title=Game]").locator("canvas");
+  const inFrame = async (fn) => (await (await page.locator("iframe[title=Game]").elementHandle()).contentFrame()).evaluate(fn);
+  const tap = async (x, y) => {
+    const box = await canvas.boundingBox();
+    await page.mouse.click(box.x + (x / 480) * box.width, box.y + (y / 640) * box.height);
+    await page.waitForTimeout(80);
+  };
+  const openFile = (name) => page.getByRole("treeitem", { name, exact: true }).click();
+  await canvas.waitFor();
+  return {
+    page, errors, canvas, inFrame, tap,
+    cell: (n) => tap(40 + ((n % 3) + 0.5) * 133.3, 110 + (Math.floor(n / 3) + 0.5) * 133.3),
+    effects: async () => (await inFrame(() => window.played.splice(0))).filter((s) => !s.loop).map((s) => s.seconds),
+    view: (name) => page.getByRole("radio", { name, exact: true }).click(),
+    press: (name) => page.getByRole("button", { name, exact: true }).click(),
+    openFile,
+    code: page.locator(".cm-content"),
+    problem: page.locator(".jq-log-error"),
+    /** Waits for animations, then returns a picture of the game. */
+    picture: async () => {
+      await page.waitForTimeout(600);
+      return (await canvas.screenshot({ style: ".jq-paused { visibility: hidden }" })).toString("base64");
+    },
+    shot: async (name) => {
+      await page.waitForTimeout(600);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` });
+    },
+    /** Replaces a file's text. */
+    write: async (name, text) => {
+      await openFile(name);
+      await page.locator(".cm-content").click();
+      await page.keyboard.press("Control+A");
+      await page.keyboard.insertText(text);
+    },
+  };
+}
+
+async function playsTheGame() {
+  const { errors, inFrame, tap, cell, effects, picture } = await open();
+  const empty = await picture();
+  await cell(0);
+  assert.deepEqual(await inFrame(() => window.played.map((s) => s.loop).sort()), [false, true], "music starts on the first tap");
+  assert.equal(await inFrame(() => window.audio.state), "running");
+  assert.deepEqual(await effects(), [PLACE]);
+  await cell(0);
+  assert.deepEqual(await effects(), [INVALID]);
+
+  for (const n of [3, 1, 4, 2]) await cell(n);
+  assert.deepEqual(await effects(), [PLACE, PLACE, PLACE, WIN]);
+  const won = await picture();
+  await cell(8);
+  assert.deepEqual(await effects(), [INVALID]);
+  assert.equal(await picture(), won, "a finished board must not change");
+
+  await tap(200, 575); // restart
+  assert.equal(await picture(), empty, "restart must return to the first screen");
+  for (const n of [0, 1, 2, 4, 3, 5, 7, 6, 8]) await cell(n);
+  assert.equal((await effects()).at(-1), DRAW);
+  assert.deepEqual(errors, []);
+}
+
+async function switchesViews() {
+  const { page, errors, cell, view, press, picture, shot } = await open();
+  const code = page.locator(".cm-editor");
+  const game = page.locator("iframe[title=Game]");
+  const width = async (locator) => Math.round((await locator.boundingBox())?.width ?? 0);
+  const SIDE = (await page.locator(".jq-side").boundingBox()).width;
+  await cell(4);
+  const before = await picture();
+  await shot("split");
+  const half = await width(code);
+  assert.equal(half, Math.round((1280 - SIDE) / 2));
+
+  await view("Code");
+  assert.equal(await width(code), 1280 - SIDE);
+  assert.equal(await game.isVisible(), false);
+  await press("Show or hide files");
+  assert.equal(await width(code), 1280);
+  await press("Show or hide files");
+  await shot("code");
+  await view("Game");
+  assert.equal(await width(game), 1280);
+  assert.equal(await code.isVisible(), false);
+  await shot("game");
+  await view("Split");
+  assert.equal(await picture(), before, "switching views must not restart the game");
+
+  // Drag the divider to the right, across the game.
+  const box = await page.getByRole("separator").boundingBox();
+  await page.mouse.move(box.x + 3, 400);
+  await page.mouse.down();
+  await page.mouse.move(800, 400, { steps: 5 });
+  await page.mouse.move(SIDE + 0.7 * (1280 - SIDE), 400, { steps: 5 });
+  await page.mouse.up();
+  assert.ok(Math.abs((await width(code)) - 0.7 * (1280 - SIDE)) <= 1);
+  await cell(0); // the game takes clicks again after the drag
+  assert.notEqual(await picture(), before);
+
+  await press("Show or hide files");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("phone");
+  assert.equal(await width(code), 390);
+  assert.equal(await width(game), 390);
+  assert.deepEqual(errors, []);
+}
+
+async function opensFiles() {
+  const { page, errors, code, press, openFile, write, problem, canvas } = await open();
+  const has = (text) => code.filter({ hasText: text }).waitFor();
+  await has("createBoard");
+  await openFile("winning.ts");
+  await has("getWinningLine");
+  await openFile("scene.ts read-only");
+  await has("TicTacToeScene");
+  await code.click();
+  await page.keyboard.type("zzz");
+  assert.ok(!(await code.textContent()).includes("zzz"), "engine files can't be changed");
+  await page.getByRole("tab", { name: "board.ts" }).click();
+  await has("createBoard");
+  await press("Close board.ts");
+  await has("getWinningLine");
+  assert.equal(await page.getByRole("tablist", { name: "Open files" }).getByRole("tab").count(), 2);
+
+  // Changes survive leaving the game and reloading, until they are reset.
+  await write("display.ts", (await source("functions/display.ts")).replace('"Draw!"', '"Nobody wins!"'));
+  await press("Games");
+  await page.getByRole("heading", { name: "Tic-tac-toe" }).waitFor();
+  assert.equal(await page.locator("iframe[title=Game]").count(), 0);
+  await page.waitForTimeout(300);
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/games.png` });
+  await press("Open");
+  await openFile("display.ts");
+  await has("Nobody wins!");
+  await page.reload();
+  await openFile("display.ts");
+  await has("Nobody wins!");
+  await press("Reset");
+  await page.locator("wa-dialog").getByRole("button", { name: "Cancel" }).click();
+  await page.locator("wa-dialog").waitFor({ state: "detached" });
+  await has("Nobody wins!");
+  await press("Reset");
+  await page.locator("wa-dialog").getByRole("button", { name: "Finished code" }).click();
+  await page.locator("wa-dialog").waitFor({ state: "detached" });
+  await code.filter({ hasNotText: "Nobody wins!" }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await canvas.waitFor();
+  assert.equal(await problem.count(), 0);
+  assert.deepEqual(errors, []);
+}
+
+async function runsEditedCode() {
+  const { page, canvas, cell, effects, view, press, write, problem } = await open();
+  const display = await source("functions/display.ts");
+  const turn = await source("functions/turn.ts");
+
+  await view("Code");
+  await write("display.ts", display.replace('return "place"', 'console.log("hi", [1]); return "win"'));
+  await page.keyboard.press("Control+Enter");
+  await canvas.waitFor(); // running from the Code view brings the game back
+  await cell(0);
+  assert.deepEqual(await effects(), [WIN]);
+  await press("Show console");
+  await page.getByText("hi [1]").waitFor();
+  assert.equal(await problem.count(), 0);
+
+  await write("display.ts", `${display}\nconst oops = ;`);
+  await press("Run");
+  await problem.filter({ hasText: `functions/display.ts:${display.split("\n").length + 1} ` }).waitFor();
+  await cell(1);
+  assert.deepEqual(await effects(), [WIN], "the last working game keeps running");
+
+  await write("display.ts", display);
+  const thrower = turn.replace('return player === "X"', 'throw new Error("Boom"); return player === "X"');
+  await write("turn.ts", thrower);
+  await press("Run");
+  await problem.waitFor({ state: "detached" });
+  await canvas.waitFor();
+  await cell(0);
+  await problem.filter({ hasText: `functions/turn.ts:${lineOf(thrower, "Boom")} Boom` }).waitFor();
+
+  await write("turn.ts", turn.replace("export function nextPlayer", "function nextPlayer"));
+  await press("Run");
+  await page.getByText("Missing function: nextPlayer").waitFor();
+
+  // Learner code must not reach the page around it.
+  for (const attack of ["parent.document.title", "document.cookie", "localStorage.length"]) {
+    await write("turn.ts", `${turn}\nif (${attack}) {}\nthrow new Error("reached");`);
+    await press("Run");
+    await problem.filter({ hasText: /cross-origin|sandboxed/ }).waitFor();
+  }
+}
+
+async function debugs() {
+  const { page, errors, canvas, inFrame, cell, effects, press, openFile, picture, shot, write, problem } = await open();
+  const turn = await source("functions/turn.ts");
+  const line = lineOf(turn, "const board = placeMark");
+  const variable = (name) => page.getByRole("region", { name: "Variables" }).locator(".jq-section-body > .jq-variable", { hasText: new RegExp(`^${name}: `) });
+  const at = (text) => page.locator(".jq-current-line", { hasText: text }).waitFor();
+  const isPaused = page.getByText("Paused", { exact: true });
+  const addBreakpoint = async (number) => {
+    const row = await page.locator(".cm-lineNumbers .cm-gutterElement", { hasText: new RegExp(`^${number}$`) }).boundingBox();
+    const gutter = await page.locator(".jq-breakpoints").boundingBox();
+    await page.mouse.click(gutter.x + 8, row.y + row.height / 2);
+  };
+
+  await openFile("turn.ts");
+  await addBreakpoint(line);
+  await press("Debug");
+  await page.getByRole("button", { name: `functions/turn.ts:${line}` }).waitFor();
+  await canvas.waitFor();
+  const empty = await picture();
+  await cell(4);
+  await isPaused.waitFor();
+  await at("const board = placeMark");
+  assert.equal(await variable("cell").textContent(), "cell: 4");
+  assert.equal(await picture(), empty, "the game holds still while paused");
+  assert.equal(await inFrame(() => window.audio.state), "suspended", "sound is held while paused");
+  await variable("state").locator("summary").first().click();
+  await shot("debug");
+
+  await page.keyboard.press("F11"); // into placeMark, in another file
+  await at("const next = [...board]");
+  await page.getByRole("button", { name: /^playTurn/ }).click(); // its caller
+  await at("const board = placeMark");
+  await page.keyboard.press("Shift+F11");
+  await at("return { board, player");
+  assert.match(await variable("board").first().textContent(), /^board: \[null, null, null, null, "X", null/);
+  await press("Step back");
+  await page.keyboard.press("F10");
+  await at("return { board, player");
+  await page.locator(".jq-current-line").getByText("board", { exact: true }).first().hover();
+  await page.locator(".jq-value-tip", { hasText: '"X"' }).waitFor();
+
+  await page.keyboard.press("F8");
+  await isPaused.waitFor({ state: "hidden" });
+  assert.notEqual(await picture(), empty);
+  assert.equal(await inFrame(() => window.audio.state), "running");
+  assert.deepEqual(await effects(), [PLACE]);
+  await cell(0); // the next turn stops again
+  await isPaused.waitFor();
+  await press("Continue");
+  await isPaused.waitFor({ state: "hidden" });
+
+  // Debugging stops where code fails, even without a breakpoint.
+  await write("turn.ts", turn.replace('return player === "X"', 'while (true); return player === "X"'));
+  await press("Debug");
+  await canvas.waitFor();
+  await cell(0);
+  await isPaused.waitFor();
+  await at("while (true)");
+  await problem.filter({ hasText: "endless loop" }).waitFor();
+  assert.deepEqual(errors.filter((text) => !text.includes("endless loop")), []);
+}
+
+async function teaches() {
+  const { page, errors, canvas, cell, effects, press, write, shot, code } = await open();
+  const guide = page.getByRole("article", { name: "Guide" });
+  const checklist = page.locator(".jq-checklist");
+  const pick = (id) => checklist.locator("button", { hasText: id }).click();
+  const done = (count) => page.getByText(`Functions: ${count} of 12 done`).waitFor();
+  const status = (id, text) => checklist.locator("button", { hasText: id }).getByRole("img", { name: text }).waitFor();
+  await done(12); // the finished code passes
+
+  // The guide: overview, map, pages for functions and files, and links between them.
+  assert.equal(await guide.isVisible(), false, "the guide is closed until someone opens it");
+  await press("Guide");
+  await guide.getByRole("heading", { name: "How Tic-tac-toe works" }).waitFor();
+  await shot("guide-overview");
+  await guide.locator(".jq-map").scrollIntoViewIfNeeded();
+  await shot("guide-map");
+  await guide.getByRole("link", { name: "getWinner: Done" }).click();
+  await guide.getByRole("heading", { name: "getWinner Done" }).waitFor();
+  await guide.getByRole("button", { name: "Next function" }).click();
+  await guide.getByRole("heading", { name: "isGameOver Done" }).waitFor();
+  await guide.getByRole("button", { name: "functions/winning.ts" }).click();
+  await guide.getByRole("heading", { name: "Functions in this file" }).waitFor();
+  await guide.getByRole("button", { name: "How the code is organised" }).click();
+  await guide.getByRole("heading", { name: "What is a rule, and what is a choice?" }).waitFor();
+  await shot("structure-1");
+  await guide.getByRole("heading", { name: "Map of the files" }).evaluate((node) => node.scrollIntoView());
+  await shot("structure-2");
+  await guide.getByRole("heading", { name: "What happens when" }).evaluate((node) => node.scrollIntoView());
+  await shot("structure-3");
+  await guide.getByRole("link", { name: "engine/scene.ts" }).click();
+  await guide.getByRole("button", { name: "takeTurn", exact: true }).click();
+  await page.locator(".cm-activeLine", { hasText: "private takeTurn" }).waitFor();
+  await shot("engine-file");
+  await press("Guide");
+  assert.equal(await guide.isVisible(), false);
+
+  // Start from nothing.
+  await press("Reset");
+  await page.locator("wa-dialog").getByRole("button", { name: "Blank functions" }).click();
+  await done(0);
+  await guide.getByRole("heading", { name: "How Tic-tac-toe works" }).waitFor();
+  await press("Back to the game");
+  await page.getByText("0 of 12 functions are written").waitFor();
+  assert.equal(await canvas.count(), 0);
+  await shot("locked");
+  await press("Next: createBoard");
+  await code.filter({ hasText: "createBoard is not built yet" }).waitFor();
+  await guide.getByRole("heading", { name: "createBoard Not built yet" }).waitFor();
+
+  const files = {};
+  for (const name of ["board", "winning", "turn", "display"]) files[name] = await source(`functions/${name}.ts`);
+  const checkNow = () => page.locator(".jq-bar").getByRole("button", { name: "Check all" }).click();
+
+  // One right, one wrong, one stuck and one still blank. Each is judged by itself.
+  await write("board.ts", files.board
+    .replace("=== null", "!== null")
+    .replace("const next = [...board];", "while (true);")
+    .replace(/for \(let cell[\s\S]*?return true;/, 'throw new Error("isBoardFull is not built yet");'));
+  await checkNow();
+  await status("placeMark", "Needs work");
+  await status("createBoard", "Done");
+  await status("isCellEmpty", "Needs work");
+  await status("isBoardFull", "Not built yet");
+  await done(1);
+  await pick("isCellEmpty");
+  await guide.getByText("Not yet: an empty cell is free.").waitFor();
+  await guide.getByText("isCellEmpty returned false").waitFor();
+  await shot("guide-function");
+  await pick("placeMark");
+  await guide.getByText("endless loop").waitFor();
+
+  // A syntax error is reported for the functions in that file.
+  await write("board.ts", `${files.board}\nconst oops = ;`);
+  await checkNow();
+  await pick("placeMark");
+  await guide.getByText(/functions\/board\.ts, line \d+:/).waitFor();
+
+  // Checks can't reach the page either.
+  await write("board.ts", files.board.replace("return Array", "localStorage.length; return Array"));
+  await checkNow();
+  await pick("createBoard");
+  await guide.getByText("localStorage is not defined").waitFor();
+
+  // Build the rest, and play.
+  for (const [name, text] of Object.entries(files)) await write(`${name}.ts`, text);
+  await press("Run");
+  await done(12);
+  await canvas.waitFor();
+  await cell(0);
+  assert.deepEqual(await effects(), [PLACE]);
+  assert.deepEqual(errors, []);
+}
+
+async function explains() {
+  const { page, errors, press, openFile, view, shot, code, cell, effects } = await open();
+  const guide = page.getByRole("article", { name: "Guide" });
+  const about = (name) => page.getByRole("dialog", { name: `About ${name}`, exact: true });
+  const word = (line, text) => page.locator(".cm-line", { hasText: line }).getByText(text, { exact: true }).first();
+  const rightClick = (line, text) => word(line, text).click({ button: "right" });
+  /** Was the browser's own menu held back by the last right-click? */
+  await page.evaluate(() => addEventListener("contextmenu", (event) => { window.held = event.defaultPrevented; }));
+  const held = () => page.evaluate(() => window.held);
+
+  await openFile("turn.ts");
+  await rightClick("const board = placeMark", "placeMark");
+  await about("placeMark").getByText("Returns a new board with one more mark on it").waitFor();
+  assert.equal(await held(), true);
+  await shot("explain");
+  await page.keyboard.press("Escape");
+  await about("placeMark").waitFor({ state: "hidden" });
+  assert.equal(await code.evaluate((node) => node === document.activeElement), true, "back to the code");
+
+  // Deeper: the guide opens at the same thing, beside the code.
+  await rightClick("const board = placeMark", "placeMark");
+  await about("placeMark").getByRole("button", { name: "Tell me more" }).click();
+  await guide.getByRole("heading", { name: "placeMark Done" }).waitFor();
+  assert.equal(await about("placeMark").isVisible(), false);
+  assert.equal(await code.isVisible(), true);
+
+  // The guide closes and opens again at the same page. Choosing files meanwhile doesn't change it.
+  await page.keyboard.press("Shift+F1");
+  assert.equal(await guide.isVisible(), false);
+  await page.waitForTimeout(200); // until the browser has drawn the game again, it sends clicks to the page around it
+  await cell(4);
+  await page.waitForTimeout(80); // for the sound: the first click also starts the audio
+  assert.deepEqual(await effects(), [PLACE], "the game is still there");
+  await openFile("scene.ts read-only");
+  await press("Guide");
+  await guide.getByRole("heading", { name: "placeMark Done" }).waitFor();
+  await page.reload();
+  await guide.waitFor(); // it was left open
+  await press("Guide");
+  await page.reload();
+  await page.frameLocator("iframe[title=Game]").locator("canvas").waitFor();
+  assert.equal(await guide.isVisible(), false);
+  await page.evaluate(() => addEventListener("contextmenu", (event) => { window.held = event.defaultPrevented; }));
+
+  // A part of an engine file, found in the guide's list of parts.
+  await openFile("scene.ts read-only");
+  await rightClick("TicTacToeScene implements", "TicTacToeScene");
+  await about("TicTacToeScene").getByRole("button", { name: "Tell me more" }).click();
+  const part = guide.locator("[data-current]", { hasText: "TicTacToeScene" });
+  await part.waitFor();
+  const [box, frame] = [await part.boundingBox(), await guide.boundingBox()];
+  assert.ok(box.y >= frame.y && box.y + box.height <= frame.y + frame.height, "scrolled to the part");
+  await shot("explain-part");
+
+  // From the keyboard and the toolbar, for what the cursor is on; words without a text say what they are part of.
+  await openFile("turn.ts");
+  await word("return player ===", "player").click();
+  await page.keyboard.press("F1");
+  await about("nextPlayer").getByText("player has no explanation of its own yet").waitFor();
+  await shot("explain-around");
+  await page.locator(".jq-title").click();
+  await about("nextPlayer").waitFor({ state: "hidden" });
+  await press("Explain");
+  await about("nextPlayer").getByRole("button", { name: "Show the code" }).click();
+  await page.locator(".cm-activeLine", { hasText: "function nextPlayer" }).waitFor();
+
+  // Selected text and empty space keep the browser's menu.
+  await word("return player ===", "player").dblclick();
+  await rightClick("return player ===", "player");
+  assert.equal(await held(), false);
+  const line = await page.locator(".cm-line", { hasText: "Taking turns" }).boundingBox();
+  await page.mouse.click(line.x + line.width - 10, line.y + 5, { button: "right" });
+  assert.equal(await held(), false);
+  assert.equal(await page.locator(".jq-explain").isVisible(), false);
+
+  // The card fits on a phone.
+  await view("Split");
+  await press("Show or hide files");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await press("Explain");
+  const card = await page.locator(".jq-explain").boundingBox();
+  assert.ok(card.x >= 0 && card.x + card.width <= 390 && card.y >= 0 && card.y + card.height <= 844);
+  await shot("explain-phone");
+  assert.deepEqual(errors, []);
+}
+
+async function checksWhileTyping() {
+  const { page, errors, press, write, shot, openFile } = await open();
+  const guide = page.getByRole("article", { name: "Guide" });
+  const corner = page.getByRole("group", { name: "Code status" });
+  const row = (id) => page.locator(".jq-checklist button", { hasText: id });
+  const status = (id, text) => row(id).getByRole("img", { name: text, exact: true }).waitFor();
+  const says = (text) => corner.getByText(text).waitFor();
+  const settled = () => page.locator(".jq-status:not([data-busy])").waitFor();
+  const underline = page.locator(".cm-lintRange-error");
+  const tick = (id) => page.locator(".jq-passed", { hasText: id });
+  const turn = await source("functions/turn.ts");
+  const wrong = turn.replace('player === "X"', 'player === "O"');
+  await says("Syntax OK");
+  await says("Tests: 12 of 12 pass");
+
+  // A mistake only takes the green away.
+  await write("turn.ts", wrong);
+  await says("Checking syntax…");
+  await shot("typing");
+  await status("nextPlayer", "Not passing yet");
+  await status("playTurn", "Done"); // tested with a finished nextPlayer
+  await settled();
+  await says("Tests: 11 of 12 pass");
+  await tick("playTurn").waitFor();
+  assert.equal(await tick("nextPlayer").count(), 0);
+  assert.equal(await page.locator(".jq-checklist .jq-failing").count(), 0);
+  assert.equal(await guide.isVisible(), false);
+  await shot("quiet");
+
+  // Asking about one function explains it, and leaves the others alone.
+  await press("Check nextPlayer");
+  await guide.getByText("Not yet: O goes after X.").waitFor();
+  await status("nextPlayer", "Needs work");
+  await says("Tests: 11 of 12 pass");
+  await shot("asked");
+
+  // Code that can't be read is underlined, and keeps the marks it had.
+  await write("turn.ts", `${wrong}\nconst oops = ;`);
+  await underline.waitFor();
+  assert.match(await underline.textContent(), /const oops/);
+  await corner.getByRole("button", { name: `Syntax error: turn.ts, line ${wrong.split("\n").length + 1}` }).waitFor();
+  await status("playTurn", "Done");
+  await tick("playTurn").waitFor(); // even though the whole text was replaced
+  await underline.hover();
+  await page.locator(".cm-tooltip-lint").getByText("The code can't be read here").waitFor();
+  await shot("syntax");
+  await openFile("board.ts");
+  assert.equal(await underline.count(), 0);
+  await corner.getByRole("button", { name: /^Syntax error/ }).click();
+  await page.locator(".cm-activeLine", { hasText: "const oops" }).waitFor();
+
+  // A half-written endless loop is shown as still testing, and then given up on.
+  await write("turn.ts", turn.replace('return player === "X"', 'while (true); return player === "X"'));
+  await says("Testing 2 functions…"); // the other one waits its turn
+  await shot("testing");
+  await page.locator(".cm-content").click(); // the page still responds
+  await status("nextPlayer", "Not passing yet");
+  assert.equal(await underline.count(), 0);
+
+  // Right again: green by itself.
+  await write("turn.ts", turn);
+  await status("nextPlayer", "Done");
+  await settled();
+  await says("Tests: 12 of 12 pass");
+  await tick("nextPlayer").waitFor();
+  assert.deepEqual(errors, []);
+}
+
+async function showsTests() {
+  const { page, errors, press, write, shot, code } = await open();
+  const tests = page.getByRole("region", { name: "Tests", exact: true });
+  const guide = page.getByRole("article", { name: "Guide" });
+  const pane = (name) => page.getByRole("tablist", { name: "Guide and tests" }).getByRole("tab", { name }).click();
+  const corner = page.getByRole("group", { name: "Code status" });
+  const row = (text) => tests.locator(".jq-case", { hasText: text });
+  const board = await source("functions/board.ts");
+  const turn = await source("functions/turn.ts");
+  assert.equal(await tests.isVisible(), false);
+  await corner.getByText("Tests: 12 of 12 pass").waitFor();
+
+  // Opened from the corner, it unfolds what doesn't pass.
+  await write("board.ts", board.replace("cell < 9", "cell < 8"));
+  await corner.getByRole("button", { name: "Tests: 11 of 12 pass" }).click();
+  const failing = row("one free cell at the end is enough");
+  await failing.getByText("isBoardFull returned true").waitFor();
+  await tests.getByRole("button", { name: "isBoardFull 3 of 4 pass" }).waitFor();
+  assert.equal(await tests.locator(".jq-case").count(), 4);
+  assert.equal(await tests.locator(".jq-case.jq-failing").count(), 1);
+  assert.equal(await failing.getByRole("img", { name: /^\["X", "O"/ }).count(), 1, "the board is drawn");
+
+  // A line unfolds to its data, and that to its code.
+  await failing.click();
+  await tests.getByText("Catches a loop that stops one cell too early.").waitFor();
+  assert.equal(await tests.getByText("const result =").count(), 0);
+  await shot("tests-row");
+  await press("Show the test code");
+  await tests.getByText("const result = isBoardFull(board);").waitFor();
+  await shot("tests-code");
+
+  // Results follow along, and what was unfolded stays that way.
+  await write("board.ts", board.replace("next[cell] = mark", "next[cell] = 'X'"));
+  await tests.getByRole("button", { name: "isBoardFull 4 of 4 pass" }).waitFor();
+  await tests.getByText("const result = isBoardFull(board);").waitFor();
+  await failing.click();
+  await tests.getByText("const result =").waitFor({ state: "detached" });
+  await press("Check placeMark"); // stays in the tests
+  const placed = row("marks that were already there stay");
+  await placed.getByText("placeMark returned").waitFor();
+  await placed.getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  await tests.getByText("What happened").waitFor();
+  await shot("tests-returned");
+
+  // Code that never finishes has no results per line.
+  await write("turn.ts", turn.replace('return player === "X"', 'while (true); return player === "X"'));
+  await press("Check nextPlayer");
+  await tests.getByText("endless loop").waitFor();
+  await row("O goes after X").getByRole("img", { name: /^Not run/ }).waitFor();
+
+  await tests.getByRole("button", { name: "How the tests are run" }).click();
+  await tests.getByText("export function runChecks").waitFor();
+  await pane("Guide");
+  await guide.waitFor();
+  assert.equal(await tests.isVisible(), false);
+  await pane("Tests");
+  await press("Back to the game");
+  assert.equal(await tests.isVisible(), false);
+  assert.equal(await code.evaluate((node) => node === document.activeElement), true);
+
+  // From a function's page in the guide.
+  await page.locator(".jq-checklist button", { hasText: "cellAtPoint" }).click();
+  await press("See the tests");
+  await row("the middle is cell 4").waitFor();
+  await shot("tests-list");
+  await press("Show or hide files");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("tests-phone");
+  assert.deepEqual(errors, []);
+}
+
+/** The packaged studio, on a plain page that only allows what the studio needs. */
+async function worksInAHostPage() {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(10_000);
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(String(error)));
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+  const policy = [
+    "default-src 'none'", "script-src 'self' 'unsafe-inline' blob:", "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:", "connect-src 'self' data:",
+  ].join("; ");
+  const TYPES = { js: "text/javascript", css: "text/css" };
+  await page.route("**/host/**", async (route) => {
+    const name = new URL(route.request().url()).pathname.replace("/host/", "");
+    if (name) {
+      return route.fulfill({ contentType: TYPES[name.split(".").pop()], body: await readFile(`dist/studio/${name}`) });
+    }
+    await route.fulfill({
+      contentType: "text/html",
+      headers: { "content-security-policy": policy, "x-content-type-options": "nosniff" },
+      body: `<!doctype html><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css">
+        <body style="margin:0"><main id="lab" style="height:100vh"></main><script type="module">
+        import { mountStudio } from "./studio.js";
+        mountStudio(document.querySelector("#lab"), { gameId: "tic-tac-toe", onExit() { document.title = "left"; } });
+        </script>`,
+    });
+  });
+  await page.goto("http://localhost:4173/host/");
+  const canvas = page.frameLocator("iframe[title=Game]").locator("canvas");
+  await canvas.waitFor();
+  await page.getByRole("treeitem", { name: "turn.ts" }).click();
+  await page.locator(".cm-content").getByText("placeMark").last().click();
+  await page.keyboard.press("F9");
+  await page.getByRole("button", { name: "Debug", exact: true }).click();
+  await canvas.waitFor();
+  await canvas.click();
+  await page.locator(".jq-current-line", { hasText: "placeMark" }).waitFor();
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/host-page.png` });
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  assert.equal(await page.title(), "left");
+  assert.deepEqual(problems, []);
+}
+
+try {
+  const wanted = process.argv.slice(2);
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, worksInAHostPage]
+    .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
+  assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
+  // A few at a time, to go easy on memory.
+  const next = async () => {
+    for (let part = parts.shift(); part; part = parts.shift()) {
+      try {
+        await part();
+        console.log(`passed  ${part.name}`);
+      } catch (error) {
+        console.log(`FAILED  ${part.name}\n`, error);
+        process.exitCode = 1;
+      }
+    }
+  };
+  await Promise.all([next(), next(), next()]);
+} finally {
+  await browser.close();
+  await new Promise((resolve) => server.httpServer.close(resolve));
+}

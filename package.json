@@ -1,0 +1,30 @@
+{
+  "name": "jacquard-engine",
+  "private": true,
+  "description": "Jacquard Engine: a TypeScript-first 2D game engine that is built in the browser and played in the browser.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:sandbox": "node scripts/build-sandbox.mjs",
+    "dev": "npm run build:sandbox && vite apps/playground",
+    "build": "npm run build:sandbox && vite build apps/playground",
+    "preview": "vite preview apps/playground --port 4173 --strictPort",
+    "test": "vitest run",
+    "typecheck": "npm run build:sandbox && tsc --noEmit -p .",
+    "e2e": "npm run build && npm run build:studio && node scripts/e2e.mjs",
+    "preview:host": "npm run build:sandbox && node scripts/host-preview.mjs",
+    "build:studio": "npm run build:sandbox && node scripts/build-studio.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

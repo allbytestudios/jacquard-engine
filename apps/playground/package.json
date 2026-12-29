@@ -1,0 +1,9 @@
+{
+  "name": "@jacquard-engine/playground",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@jacquard-engine/studio": "0.1.0"
+  }
+}

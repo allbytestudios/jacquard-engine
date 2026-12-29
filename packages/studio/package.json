@@ -1,0 +1,24 @@
+{
+  "name": "@jacquard-engine/studio",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@awesome.me/webawesome": "^3.16.0",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/theme-one-dark": "^6.1.3",
+    "@codemirror/view": "^6.44.5",
+    "@jacquard-engine/games": "0.1.0",
+    "@replit/codemirror-vim": "^6.4.0",
+    "acorn": "^8.19.2",
+    "codemirror": "^6.0.2",
+    "lucide": "^1.96.0",
+    "sucrase": "^3.35.1"
+  }
+}

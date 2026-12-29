@@ -1,0 +1,11 @@
+{
+  "name": "@jacquard-engine/render",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "pixi.js": "^8.24.0"
+  }
+}

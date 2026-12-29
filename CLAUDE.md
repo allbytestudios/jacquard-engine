@@ -1,0 +1,117 @@
+# Jacquard Engine: notes for Claude
+
+Read this first. It records the decisions made while designing the project (2026-12-28, in a planning session
+held in the owner's private repo for another site). Update it when decisions change.
+
+## What this is
+
+**Jacquard Engine**: an open-source (MIT), TypeScript-first **2D** game engine that is **built in the browser and
+played in the browser**. Named after the Jacquard machine (1804), the punched-card loom attachment that was the
+first programmable machine. Plain names for everything inside it (no weaving analogies in package or API names).
+
+It is an engine, not only a framework: runtime (loop, rendering, input, audio, scenes, assets) **plus** tooling
+(in-browser studio/editor, asset management, game templates).
+
+Long-term: a full web game framework/engine (think RPG Maker's templates + swappable assets, MakeCode Arcade's
+learn-by-coding, Phaser's openness), all running in a browser tab. The educational studio is one aspect of it.
+
+## Decisions (with the owner)
+
+| Topic | Decision |
+|---|---|
+| Dimensions | **2D only**, no 3D. |
+| Rendering | **PixiJS** (v8) behind Jacquard's own `render` package/interface, so it can be swapped later. |
+| Language for builders | **TypeScript**. Compiled to JS in the browser on every Run (fast transpile; currently `sucrase` is installed, esbuild-wasm is the alternative). Real type checking (TypeScript compiler in a worker) for errors/autocomplete is planned. |
+| WASM | The goal is efficient WASM web games. Plan: **engine-level WASM** (precompiled modules for heavy work: physics, pathfinding, big tile maps) called from TypeScript, in the `wasm` package, later. Optional later: AssemblyScript as a second "compile my code to WASM" target. Plain TS game logic on V8 is fast enough for early games. |
+| Building | **Everything builds in the browser.** Only the engine core / WASM modules are prebuilt. |
+| Editor | **CodeMirror 6** + **`@replit/codemirror-vim`**. VS Code-like feel (autocomplete, diagnostics, command palette, multi-cursor, VS Code-ish theme). Vim **toggleable at runtime**. Settings: **both** a settings file (theme, font size, tab size, vim on/off, keymaps; like VS Code `settings.json`) **and** a `.vimrc` section (map/noremap/nnoremap/inoremap/vnoremap, `let mapleader`, some `set`), applied via `Vim.map`/`Vim.noremap`. Monaco was rejected: ~5 MB, poor on mobile. |
+| Studio UI | **Web Awesome** (MIT web components, successor to Shoelace; no framework, so host pages can use it too) with **Lucide** icons, dark theme. Import only the theme and the components used, and nothing that loads from a CDN (e2e fails on outside requests). Build shared pieces in `packages/studio/src/ui.ts`. |
+| Debugger | **Record and replay**, because a page can't block a function halfway. Debug mode instruments the code (`debug/instrument.ts`); each event is recorded (`debug/recorder.ts`), and at a breakpoint or uncaught error the game freezes while the studio steps through the recording, also backward. Variables can't be changed while paused. |
+| Learning model (v1) | The game's structure is already written with proper OO/abstraction. The learner writes **functions one at a time** ("fill in the function body"; the signature is fixed/read-only). Each function has **unit tests**, shown in the Tests tab when someone opens it (the owner's choice; they were hidden at first). Progress = functions passing their tests (e.g. "60% built"). **When all functions pass, the game is playable using the learner's functions.** More flexibility (editing classes/structure) later. |
+| First game | **Tic-tac-toe.** Expand to more games later. |
+| Multiplayer | Depends on the game; decide per game (turn-based fits easily, real-time needs a live connection). |
+| Assets | A general **asset manager** is planned (default assets make every game playable; users can upload replacements for graphics, sound effects and background music). **Postponed**: v1 uses stock/procedural assets only, but everything loads through the `assets` package by name so replacements can slot in later. |
+| License | **MIT.** |
+| Repo | `allbytestudios/jacquard-engine` (public). npm names `@jacquard-engine/*` (plain `jacquard` is taken on npm; "Jacquard by Google" is a smart-fabric trademark, hence the full name "Jacquard Engine"). |
+
+## Packages (planned layout, npm workspaces, source-first `src/index.ts`)
+
+| Package | What it is |
+|---|---|
+| `core` | Game loop (fixed time step), scenes, game objects, events, timers, input (pointer, touch, keyboard, gamepad), saving |
+| `render` | 2D drawing through PixiJS behind Jacquard's interface |
+| `audio` | Sound effects and music (Web Audio): volume, fades, loops, mute |
+| `assets` | Loads graphics/sounds/music by name; stock defaults now, uploads later |
+| `wasm` | Precompiled WASM modules for heavy work (later) |
+| `studio` | In-browser editor + compile + test runner + "Play" |
+| `games` | Ready-made games split into learner functions with hidden tests; tic-tac-toe first |
+| `apps/playground` | Local dev app: games list + studio |
+
+## Security model for running learner code (important)
+
+The studio will be embedded in other sites (first: Code Lab on the owner's private family site, behind its login).
+Learner code must never be able to read that site's cookies/login or call its API.
+
+- Run learner code in a **sandboxed iframe without `allow-same-origin`** (`sandbox="allow-scripts"`, opaque origin),
+  e.g. via `srcdoc` with the runner bundle inlined (an opaque-origin frame can't load same-site scripts with the
+  host's credentials, so inline or postMessage everything it needs).
+- Run **tests in a Web Worker** created inside that frame from a Blob, with a **timeout** (terminate on infinite loops).
+- Communicate only via `postMessage`. The host page (editor) is trusted code; the frame is not.
+- "Hidden" tests ship to the browser, so a determined user can read them. Fine for now; truly secret tests would
+  need server-side checking.
+
+## Integration with a private site (not in this repo)
+
+Code Lab (on a private site) is a site built **on** Jacquard Engine: it hosts the studio
+and games and adds per-person logins, saving each person's code (server-side), and progress chips per game per
+person (e.g. "60% · Player 1"). Keep the studio's storage behind an interface (e.g. `ProjectStore` with a localStorage
+default) so the host can plug in its own API. No family data belongs in this public repo.
+
+## Status
+
+- 2026-12-28: repo created with skeleton + dependencies only. Next: first milestone = core, render (PixiJS), studio
+  (CodeMirror + vim toggle + settings/vimrc, in-browser TS compile, sandboxed test runner), tic-tac-toe with ~6
+  learner functions (e.g. `isCellEmpty`, `nextPlayer`, `placeMark`, `isBoardFull`, `getWinner`, `isGameOver`)
+  and hidden tests, playable once all pass, stock assets.
+- 2026-12-28: finished tic-tac-toe built (two players, one screen). The owner approved 12 learner functions, now in
+  `packages/games/src/tictactoe/functions/`; `functionIds` there gives the teaching order, each using only earlier
+  ones. `engine/scene.ts` wires them to the engine and takes them as a parameter. Each function is to be tested
+  alongside the finished versions of the others. A computer opponent (`chooseMove`) is a later bonus.
+- Stock art is SVG text and stock sounds/music are synthesized in code, so the sandbox needs no downloads.
+- 2026-12-28: studio built: games list, file tree (engine files read-only), tabs, editor beside the game with Code /
+  Split / Game views, Run, Debug (breakpoints, variables, call stack, stepping), console, Reset. Changes are kept in
+  localStorage per game and `draftKey`. It shows the finished functions for now (the owner's chosen starting point).
+  Code runs in sandboxed frames; `npm run build:sandbox` bundles their scripts to
+  `packages/studio/src/generated/` (other scripts run it first). Not yet: `ProjectStore`,
+  type checking, Vim, settings.
+- 2026-12-28: guide and checks built. `packages/games/src/tictactoe/guide.ts` holds the explanations, steps, hints and
+  checks for every file and function; every new game needs one (`packages/games/src/guide.ts` is its shape). Signatures,
+  "uses" links and the map are read from the code (`studio/src/outline.ts`). The map is our own SVG: Mermaid would
+  be a very large download and can't show progress. Reset offers blank functions or the finished code; **finished is still
+  the default** until the owner says otherwise. Checks run per function in a worker inside a sandboxed frame, with the
+  other functions replaced by the finished ones. The studio shows how many pass and the first failure. The game is
+  locked while any function is still blank; written but wrong functions do run, so they can be debugged. Signatures are
+  not locked in the editor yet.
+- For host sites, `npm run build:studio` writes `dist/studio/` (studio.js, studio.css, version.json). Commit first, so
+  the version is exact. The owner prefers working straight on `main`, without pull requests.
+- 2026-12-28: the guide also explains how the code is organised: types / functions / engine, a map of the files (from
+  their imports), a diagram of a click, language rules vs habits vs our choices, and every named part of the engine files.
+  A test fails when the guide names a part that no longer exists, so update `guide.ts` along with engine files.
+- 2026-12-28: "Explain this" built: right-click a word in the code (or F1, or the Explain button) for a short card from the
+  guide's own texts (`studio/src/guide/explain.ts` finds the text, `card.ts` shows it); "Tell me more" opens the guide there.
+  The guide is **closed by default** and opens and closes with its button or Shift+F1; the choice is remembered per person
+  and game. With blank functions it opens by itself. Hints stay out of the card. Agreed next steps: a syntax glossary shared by all
+  games, then a call diagram and object tree, then "show me it running" using the debugger's recording. No AI answers for now.
+- 2026-12-28: checking while typing built (`studio/src/checks/checker.ts`). After a pause in typing, the studio looks for syntax
+  errors (red underline; no types yet) and tests the functions in the edited files. It is **quiet**, as the owner chose:
+  passing turns a function green, not passing shows nothing. Only a Check button (one function, or "Check all") says what is
+  wrong. Opening, Run and Debug test quietly too. The bottom corner (`status.ts`) shows when it is still checking or testing.
+  Agreed for later: "Try it yourself", calling one function with your own values.
+- 2026-12-28: Tests tab built (`studio/src/tests/`), next to the Guide on the right; opened from the corner or a function's page.
+  A table per function: given, should return, what it tests. A line unfolds to its data, then to the test as code
+  (`tests/code.ts` writes it from the check and must match `checks/run.ts`). Give special cases a `why` in `guide.ts`.
+- **Port 8140 is reserved for the local private-site preview** (8060 and its neighbours belong to other projects):
+  `npm run preview:host -- <site folder>` serves the site, with its own `/lab/` page and the copy of the
+  studio it ships, and this repo's playground at `/playground/`. This computer only. `/api` is refused, so it never touches live data.
+- Edge is installed on the owner's PC (`playwright-core` with `channel: 'msedge'` works for browser tests without
+  downloading browsers).
