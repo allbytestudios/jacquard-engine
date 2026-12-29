@@ -1,0 +1,74 @@
+import type { ChangeTask, ChoiceTask, Plain, PredictTask, WriteTask } from "@jacquard-engine/lessons";
+import { runScripts } from "../checks/frame";
+import { judgeChange, judgeChoice, judgePrediction, judgeProgram, writePrediction, type CheckOutcome } from "./judge";
+import { parseProgramResult, prepare, type Problem, type ProgramResult } from "./program";
+import { vary } from "./vary";
+
+export interface TaskResult {
+  passed: boolean;
+  /** For a program: one for each check, in order. Missing when the code has a mistake that keeps it from starting. */
+  checks?: CheckOutcome[];
+  /** Why the program could not start. */
+  problem?: Problem;
+  /** For a prediction: the learner's own answer, as JavaScript would print it. Show it in place of what they typed. */
+  written?: string;
+}
+
+/** Runs a program in a hidden sandboxed frame, which is placed in `parent` for as long as it takes. `signal` stops it. */
+export async function runProgram(parent: HTMLElement, source: string, signal?: AbortSignal): Promise<ProgramResult> {
+  return (await runWith(parent, source, [{}], signal))[0]!;
+}
+
+/** Runs a program once for each set of starting values. */
+function runWith(parent: HTMLElement, source: string, sets: Record<string, Plain>[], signal?: AbortSignal): Promise<ProgramResult[]> {
+  const results: ProgramResult[] = [];
+  const scripts: { id: string; code: string }[] = [];
+  sets.forEach((given, i) => {
+    const prepared = prepare(source, given);
+    if ("error" in prepared) results[i] = { output: [], values: {}, error: prepared.error };
+    else scripts.push({ id: String(i), code: prepared.script });
+  });
+  if (scripts.length === 0) return Promise.resolve(results);
+  return new Promise((resolve) => {
+    let left = scripts.length;
+    const stop = runScripts(parent, scripts, (id, data) => {
+      results[Number(id)] = parseProgramResult(data);
+      if (--left === 0) resolve(results);
+    });
+    const onAbort = () => {
+      stop();
+      for (const { id } of scripts) results[Number(id)] ??= { output: [], values: {}, error: { message: "Stopped." } };
+      resolve(results);
+    };
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** Checks a program someone wrote for a task. */
+export async function checkProgram(parent: HTMLElement, task: WriteTask, source: string, signal?: AbortSignal): Promise<TaskResult> {
+  const prepared = prepare(source);
+  if ("error" in prepared) return { passed: false, problem: prepared.error };
+  const results = await runWith(parent, source, task.checks.map(({ given }) => given ?? {}), signal);
+  const checks = task.checks.map((check, i) => judgeProgram(check, results[i]!));
+  return { passed: checks.every(({ passed }) => passed), checks };
+}
+
+/** Checks a program someone changed after predicting. Gives one result for what it prints and one for what it uses. */
+export async function checkChange(parent: HTMLElement, task: ChangeTask, source: string, signal?: AbortSignal): Promise<TaskResult> {
+  const prepared = prepare(source);
+  if ("error" in prepared) return { passed: false, problem: prepared.error };
+  const [result, ...others] = await Promise.all([source, ...task.uses.map((use) => vary(source, use))]
+    .map((program) => (program === undefined ? undefined : runProgram(parent, program, signal))));
+  const checks = judgeChange(task, result!, new Map(task.uses.map((use, i) => [use, others[i]])));
+  return { passed: checks.every(({ passed }) => passed), checks };
+}
+
+/** Checks what someone thinks a program will print. Only the values and their order count. */
+export const checkPrediction = (task: PredictTask, answer: string): TaskResult => ({
+  passed: judgePrediction(task, answer),
+  written: writePrediction(task, answer),
+});
+
+/** Checks which option someone picked, counted from 0. */
+export const checkChoice = (task: ChoiceTask, answer: number): TaskResult => ({ passed: judgeChoice(task, answer) });

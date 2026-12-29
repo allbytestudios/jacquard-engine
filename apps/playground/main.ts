@@ -1,16 +1,20 @@
 import { mountGamesList, mountStudio } from "@jacquard-engine/studio";
+import { mountLesson } from "./lesson";
 
 const page = document.querySelector<HTMLElement>("#studio")!;
 let shown: { destroy(): void } | undefined;
 
-/** The address says what to show: `#tic-tac-toe` opens that game, and no name shows the list. */
-function show(): void {
+/** The address says what to show: `#tic-tac-toe` opens that game, `#lesson/D2` or `#lesson/D2/use` that lesson, and no name the list of games. */
+async function show(): Promise<void> {
   shown?.destroy();
-  const gameId = decodeURIComponent(location.hash.slice(1));
-  shown = gameId
-    ? mountStudio(page, { gameId, onExit: () => (location.hash = "") })
-    : mountGamesList(page, { onOpen: (id) => (location.hash = id) });
+  shown = undefined;
+  const name = decodeURIComponent(location.hash.slice(1));
+  if (name.startsWith("lesson/")) {
+    const [, id = "", step] = name.split("/");
+    shown = await mountLesson(page, id, step);
+  } else if (name) shown = mountStudio(page, { gameId: name, onExit: () => (location.hash = "") });
+  else shown = mountGamesList(page, { onOpen: (id) => (location.hash = id) });
 }
 
 addEventListener("hashchange", show);
-show();
+void show();

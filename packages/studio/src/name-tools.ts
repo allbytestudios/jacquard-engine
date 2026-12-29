@@ -1,0 +1,149 @@
+import { acceptCompletion, type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import { typescriptLanguage } from "@codemirror/lang-javascript";
+import type { Extension, Range } from "@codemirror/state";
+import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { glossary } from "@jacquard-engine/lessons";
+import { X } from "lucide";
+import { createPopup } from "./guide/popup";
+import { findName, shapeBefore, type CodeFile, type FoundName, type NamePlace } from "./names";
+import { button, element } from "./ui";
+
+export interface NameToolsOptions {
+  path: string;
+  /** All files that belong together, as they are now. */
+  files(): CodeFile[];
+  /** Shows a place in one of the files. */
+  goTo(place: NamePlace): void;
+}
+
+const USE = Decoration.mark({ class: "jq-same-name" });
+const LINK = Decoration.mark({ class: "jq-name-link" });
+
+/**
+ * Following names, as in VS Code. Ctrl+click or F12 goes to where a name is made. There, it lists where the name is
+ * used, as Shift+F12 does anywhere. The name at the cursor lights up everywhere in the file. After a dot, it suggests
+ * what the value has.
+ */
+export function nameTools({ path, files, goTo }: NameToolsOptions): Extension {
+  const plugin = ViewPlugin.fromClass(class {
+    marks: DecorationSet = Decoration.none;
+    link: NamePlace | undefined;
+    popup: ReturnType<typeof createPopup> | undefined;
+
+    constructor(readonly view: EditorView) {
+      this.mark();
+    }
+
+    update(update: ViewUpdate) {
+      if (update.docChanged) this.link = undefined;
+      if (update.docChanged || update.selectionSet) this.mark();
+    }
+
+    get decorations(): DecorationSet {
+      const { link } = this;
+      return link ? this.marks.update({ add: [LINK.range(link.from, link.to)] }) : this.marks;
+    }
+
+    /** Lights up the name at the cursor. */
+    mark() {
+      const { selection, doc } = this.view.state;
+      const found = selection.main.empty && findName([{ path, source: doc.toString() }], path, selection.main.head);
+      const places = found ? [found.made, ...found.uses] : [];
+      this.marks = Decoration.set(places.map(({ from, to }): Range<Decoration> => USE.range(from, to)), true);
+    }
+
+    /** While Ctrl is held, the name under the mouse looks like a link. */
+    hover(event: MouseEvent | KeyboardEvent) {
+      const at = "clientX" in event && (event.ctrlKey || event.metaKey) ? this.view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
+      const found = at === null ? undefined : findName(files(), path, at);
+      const link = found && [found.made, ...found.uses].find((place) => place.path === path && place.from <= at! && at! <= place.to);
+      if (link?.from === this.link?.from) return;
+      this.link = link;
+      this.view.dispatch({}); // draws it
+    }
+
+    /** Goes to where a name is made, or from there to where it is used. False when there is no name. */
+    follow(at: number, listUses = false): boolean {
+      const found = findName(files(), path, at);
+      if (!found) return false;
+      const { made } = found;
+      if (listUses || (made.path === path && made.from <= at && at <= made.to)) this.list(found, at);
+      else goTo(made);
+      return true;
+    }
+
+    list({ name, uses, made }: FoundName, at: number) {
+      const popup = (this.popup ??= createPopup(() => this.view.focus()));
+      if (!popup.node.isConnected) this.view.dom.parentElement!.append(popup.node);
+      const sources = new Map(files().map((file) => [file.path, file.source]));
+      const row = (place: NamePlace) => {
+        const source = sources.get(place.path)!;
+        const before = source.slice(0, place.from).split("\n");
+        const where = `${place.path === path ? "" : `${place.path.split("/").pop()}, `}line ${before.length}`;
+        const node = element("button", "jq-use", element("small", "", where), element("code", "", source.split("\n")[before.length - 1]!.trim()));
+        node.type = "button";
+        node.addEventListener("click", () => {
+          popup.close();
+          goTo(place);
+        });
+        return node;
+      };
+      popup.node.setAttribute("aria-label", `Where ${name} is used`);
+      popup.node.replaceChildren(
+        element("header", "", element("h2", "", name), button({ icon: X, label: "Close", hint: "Close (Esc)", iconOnly: true, onClick: popup.dismiss })),
+        element("h3", "", "Made on"), row(made),
+        element("h3", "", uses.length === 0 ? "Not used yet" : `Used in ${uses.length} ${uses.length === 1 ? "place" : "places"}`), ...uses.map(row),
+      );
+      const { left, top, bottom } = this.view.coordsAtPos(at) ?? this.view.dom.getBoundingClientRect();
+      popup.showAt({ left, top, bottom });
+    }
+
+    destroy() {
+      this.popup?.destroy();
+    }
+  }, {
+    decorations: (value) => value.decorations,
+    eventHandlers: {
+      mousedown(event, view) {
+        if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false;
+        const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (at === null || !findName(files(), path, at)) return false;
+        event.preventDefault();
+        return true; // a click follows; the cursor stays where it is until then
+      },
+      click(event, view) {
+        if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false;
+        const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        return at !== null && this.follow(at);
+      },
+      mousemove(event) { this.hover(event); },
+      mouseleave(event) { this.hover(event); },
+      keyup(event) { this.hover(event); },
+    },
+  });
+
+  const follow = (listUses: boolean) => (view: EditorView) => {
+    view.plugin(plugin)?.follow(view.state.selection.main.head, listUses);
+    return true; // also when there is no name, or F12 would open the browser's own tools
+  };
+  return [
+    plugin,
+    keymap.of([{ key: "F12", run: follow(false), shift: follow(true) }, { key: "Tab", run: acceptCompletion }]),
+    typescriptLanguage.data.of({ autocomplete: (context: CompletionContext) => suggest(context, path, files) }),
+  ];
+}
+
+/** What can follow a dot. For JavaScript's own things, only those that the glossary can explain. */
+const KNOWN = { list: ["length", "push", "forEach"], text: ["length"], console: ["log"] };
+
+function suggest(context: CompletionContext, path: string, files: () => CodeFile[]): CompletionResult | null {
+  const typed = context.matchBefore(/\.[\w$]*/);
+  if (!typed) return null;
+  const now = files().map((file) => (file.path === path ? { path, source: context.state.doc.toString() } : file));
+  const shape = shapeBefore(now, path, typed.from);
+  if (!shape) return null;
+  const options: Completion[] = shape.kind === "object"
+    ? shape.members.map(({ name, type }) => ({ label: name, type: "property", detail: type }))
+    : KNOWN[shape.kind].map((name) => ({ label: name, type: name === "length" ? "property" : "method", info: glossary[`.${name}`]!.what.replace(/[`*]/g, "") }));
+  return { from: typed.from + 1, options, validFor: /^[\w$]*$/ };
+}

@@ -7,6 +7,7 @@ import { Decoration, EditorView, gutter, GutterMarker, hoverTooltip, keymap, typ
 import type { SourceFile } from "@jacquard-engine/games/sources";
 import { basicSetup } from "codemirror";
 import type { Place } from "./guide/explain";
+import { nameTools } from "./name-tools";
 
 export interface EditorEvents {
   /** The text of the open file changed. */
@@ -14,6 +15,8 @@ export interface EditorEvents {
   onBreakpoints(): void;
   /** Someone asked what something in the code means. `at` is where it is in the window. */
   onExplain(place: Place, at: { left: number; top: number; bottom: number }): void;
+  /** Following a name opened a file. */
+  onOpen(): void;
   /** The current value of a variable, while the game is paused in this file. */
   inspect(path: string, name: string): string | undefined;
 }
@@ -241,6 +244,16 @@ export class CodeEditor {
       extensions: [
         editing,
         currentLine,
+        nameTools({
+          path,
+          files: () => [...this.states.keys()].map((name) => ({ path: name, source: this.source(name) })),
+          goTo: ({ path: target, from, to }) => {
+            this.open(target);
+            this.view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+            this.view.focus();
+            this.events.onOpen();
+          },
+        }),
         keymap.of([indentWithTab]),
         basicSetup,
         javascript({ typescript: true }),

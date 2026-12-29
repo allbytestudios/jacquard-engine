@@ -28,9 +28,11 @@ learn-by-coding, Phaser's openness), all running in a browser tab. The education
 | Studio UI | **Web Awesome** (MIT web components, successor to Shoelace; no framework, so host pages can use it too) with **Lucide** icons, dark theme. Import only the theme and the components used, and nothing that loads from a CDN (e2e fails on outside requests). Build shared pieces in `packages/studio/src/ui.ts`. |
 | Debugger | **Record and replay**, because a page can't block a function halfway. Debug mode instruments the code (`debug/instrument.ts`); each event is recorded (`debug/recorder.ts`), and at a breakpoint or uncaught error the game freezes while the studio steps through the recording, also backward. Variables can't be changed while paused. |
 | Learning model (v1) | The game's structure is already written with proper OO/abstraction. The learner writes **functions one at a time** ("fill in the function body"; the signature is fixed/read-only). Each function has **unit tests**, shown in the Tests tab when someone opens it (the owner's choice; they were hidden at first). Progress = functions passing their tests (e.g. "60% built"). **When all functions pass, the game is playable using the learner's functions.** More flexibility (editing classes/structure) later. |
+| Curriculum | Draft in `docs/CURRICULUM.md`; read it before planning lessons. Ages 13+, plain JavaScript/TypeScript, no gamifying, no AI, lessons optional and milestones open the next group (for now), no extra accounts. Each topic: explain, examples, use it, final test mixed with earlier topics. **The owner approves every topic** before it is written; its status is in section 3.0. **Key reference for topics:** MIT 6.102 Software Construction (CC BY-SA 4.0: adapted text must stay in its own folder under that licence, apart from the MIT code; OpenCourseWare is non-commercial, so link only). |
 | First game | **Tic-tac-toe.** Expand to more games later. |
 | Multiplayer | Depends on the game; decide per game (turn-based fits easily, real-time needs a live connection). |
 | Assets | A general **asset manager** is planned (default assets make every game playable; users can upload replacements for graphics, sound effects and background music). **Postponed**: v1 uses stock/procedural assets only, but everything loads through the `assets` package by name so replacements can slot in later. |
+| Website | **Its own standalone site**, jacquardacademy.com (decided 2026-12-29, not live yet), in its own repo, which pins one commit of this one. App builds and hosts it, Ward reviews, and this repo owns the content (`docs/LESSONS.md`). **No server accounts**: progress stays in the browser (IndexedDB). Names are optional and only separate people who share a device. |
 | License | **MIT.** |
 | Repo | `allbytestudios/jacquard-engine` (public). npm names `@jacquard-engine/*` (plain `jacquard` is taken on npm; "Jacquard by Google" is a smart-fabric trademark, hence the full name "Jacquard Engine"). |
 
@@ -43,13 +45,14 @@ learn-by-coding, Phaser's openness), all running in a browser tab. The education
 | `audio` | Sound effects and music (Web Audio): volume, fades, loops, mute |
 | `assets` | Loads graphics/sounds/music by name; stock defaults now, uploads later |
 | `wasm` | Precompiled WASM modules for heavy work (later) |
+| `lessons` | The course: topics, lesson texts and tasks, as plain data |
 | `studio` | In-browser editor + compile + test runner + "Play" |
 | `games` | Ready-made games split into learner functions with hidden tests; tic-tac-toe first |
 | `apps/playground` | Local dev app: games list + studio |
 
 ## Security model for running learner code (important)
 
-The studio will be embedded in other sites (first: Code Lab on the owner's private family site, behind its login).
+The studio may be embedded in other sites (Code Lab, on a private site, ships a copy, behind its login).
 Learner code must never be able to read that site's cookies/login or call its API.
 
 - Run learner code in a **sandboxed iframe without `allow-same-origin`** (`sandbox="allow-scripts"`, opaque origin),
@@ -62,10 +65,14 @@ Learner code must never be able to read that site's cookies/login or call its AP
 
 ## Integration with a private site (not in this repo)
 
+**Changed 2026-12-29:** the course gets its own site instead (see Website above). Code Lab still ships a copy of the studio;
+what happens to it is not decided. The rest of this section is the earlier plan.
+
 Code Lab (on a private site) is a site built **on** Jacquard Engine: it hosts the studio
 and games and adds per-person logins, saving each person's code (server-side), and progress chips per game per
 person (e.g. "60% · Player 1"). Keep the studio's storage behind an interface (e.g. `ProjectStore` with a localStorage
-default) so the host can plug in its own API. No family data belongs in this public repo.
+default) so the host can plug in its own API. **No personal names, and nothing that identifies the private site, belong in this public repo**
+(files, commit messages or authors). A local pre-push hook checks for them.
 
 ## Status
 
@@ -110,6 +117,16 @@ default) so the host can plug in its own API. No family data belongs in this pub
 - 2026-12-28: Tests tab built (`studio/src/tests/`), next to the Guide on the right; opened from the corner or a function's page.
   A table per function: given, should return, what it tests. A line unfolds to its data, then to the test as code
   (`tests/code.ts` writes it from the check and must match `checks/run.ts`). Give special cases a `why` in `guide.ts`.
+- 2026-12-29: first lesson built (D2, lists). `packages/lessons` holds content only, as plain data; its `src/texts/` folder is
+  CC BY-SA 4.0. `studio/src/lessons/` runs programs, checks them and keeps progress. Ward builds the
+  pages for the website (App since then): `docs/LESSONS.md` is the agreement between the two sides, so keep it true. `#lesson/D2` in the playground
+  shows a lesson without the website around it. Checks change a program's starting values, so a fixed answer fails.
+- 2026-12-29: lessons are shown as a notebook, like Jupyter (`mountNotebook`, `lessons/notebook.ts` and `cells.ts`): breadcrumbs, the
+  group's topics as files, a tab for each open lesson, a toolbar, headings that fold. Syntax in predictions is not judged, only
+  corrected. `explain.ts` and the glossary in `lessons/src/texts/` explain every word and sign; a test fails when one is missing.
+- 2026-12-29: following names built for lessons and games (`studio/src/names.ts` reads the code, `name-tools.ts` is the editor part):
+  Ctrl+click, F12, Shift+F12, and suggestions after a dot. It knows variables, functions and types, not properties. TypeScript 7
+  can't run in a browser, so real type checking needs another plan. The loop is given in the first problem of a final test.
 - **Port 8140 is reserved for the local private-site preview** (8060 and its neighbours belong to other projects):
   `npm run preview:host -- <site folder>` serves the site, with its own `/lab/` page and the copy of the
   studio it ships, and this repo's playground at `/playground/`. This computer only. `/api` is refused, so it never touches live data.

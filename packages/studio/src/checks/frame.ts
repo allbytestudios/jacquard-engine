@@ -30,18 +30,13 @@ export interface CheckJob {
   total: number;
 }
 
-/** Checks functions in a hidden sandboxed frame. Results come one at a time. The returned function stops it. */
-export function checkInFrame(
-  parent: HTMLElement,
-  gameId: string,
-  jobs: CheckJob[],
-  onResult: (id: string, result: CheckResult) => void,
-): () => void {
+/** Runs scripts in a hidden sandboxed frame. Whatever they send back comes one at a time. The returned function stops it. */
+export function runScripts(parent: HTMLElement, scripts: { id: string; code: string }[], onResult: (id: string, data: unknown) => void): () => void {
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.hidden = true;
   frame.srcdoc = PAGE;
-  const waiting = new Map(jobs.map((job) => [job.id, job]));
+  const waiting = new Set(scripts.map(({ id }) => id));
 
   const stop = () => {
     removeEventListener("message", listen);
@@ -49,22 +44,30 @@ export function checkInFrame(
   };
   const listen = (event: MessageEvent) => {
     if (event.source !== frame.contentWindow) return;
-    if (event.data === "ready") {
-      const scripts = jobs.map(({ id, code }) => ({
-        id,
-        code: `${worker}\n__jqCheck(${JSON.stringify(gameId)},${JSON.stringify(id)},function(require,exports,__finished){${code}\n});`,
-      }));
-      return frame.contentWindow!.postMessage(scripts, "*");
-    }
-    const job = waiting.get(event.data?.id);
-    if (!job) return;
-    waiting.delete(job.id);
-    onResult(job.id, parseResult(event.data.result, job.total));
+    if (event.data === "ready") return frame.contentWindow!.postMessage(scripts, "*");
+    const id = event.data?.id;
+    if (!waiting.delete(id)) return;
+    onResult(id, event.data.result);
     if (waiting.size === 0) stop();
   };
   addEventListener("message", listen);
   parent.append(frame);
   return stop;
+}
+
+/** Checks functions in a hidden sandboxed frame. Results come one at a time. The returned function stops it. */
+export function checkInFrame(
+  parent: HTMLElement,
+  gameId: string,
+  jobs: CheckJob[],
+  onResult: (id: string, result: CheckResult) => void,
+): () => void {
+  const totals = new Map(jobs.map((job) => [job.id, job.total]));
+  const scripts = jobs.map(({ id, code }) => ({
+    id,
+    code: `${worker}\n__jqCheck(${JSON.stringify(gameId)},${JSON.stringify(id)},function(require,exports,__finished){${code}\n});`,
+  }));
+  return runScripts(parent, scripts, (id, data) => onResult(id, parseResult(data, totals.get(id)!)));
 }
 
 /** The result comes from a place where learner code runs, so it could be anything. */

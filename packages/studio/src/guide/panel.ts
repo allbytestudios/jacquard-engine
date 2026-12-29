@@ -32,7 +32,7 @@ export const STATUS_TEXT: Record<Status, string> = {
   checking: "Checking…",
   unfinished: "Not passing yet",
   failing: "Needs work",
-  passing: "Done",
+  passing: "Cleared",
 };
 
 /** The built-in documentation: an overview, and a page for every file and function. */

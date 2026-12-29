@@ -110,6 +110,10 @@
 .jq-checklist button:hover { background: var(--wa-color-surface-raised); }
 .jq-checklist svg { width: 15px; color: var(--status); }
 .jq-checklist .jq-passing { color: var(--passing); }
+
+/* "Cleared": the one sign for something that works, in lessons and in games */
+:is(h2, h3).jq-cleared, .jq-checklist li:has(.jq-passing) { box-shadow: inset 4px 0 #5fd39a; }
+.jq-cleared-sign { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: #5fd39a; font-size: 13px; font-weight: 600; }
 .jq-checklist .jq-check-one { flex: none; opacity: 0.45; }
 .jq-checklist .jq-check-one:is(:hover, :focus-visible) { opacity: 1; }
 .jq-passed::after { content: " ✓"; color: var(--passing); font-weight: 700; }
@@ -253,3 +257,103 @@
   .jq-panes { flex-direction: column; }
   .jq-divider { cursor: row-resize; }
 }
+
+/* The editor in lessons. The page around it may be light, so it brings its own colours. */
+.jq-box { overflow: hidden; border: 1px solid var(--wa-color-surface-border); border-radius: 6px; background: var(--wa-color-surface-default); color: var(--wa-color-text-normal); font: 14px/1.4 var(--wa-font-family-body); text-align: left; }
+.jq-box .cm-editor { font-size: 15px; }
+.jq-box .cm-scroller { font-family: ui-monospace, Consolas, Menlo, monospace; }
+.jq-box svg { flex: none; vertical-align: -3px; }
+.jq-box-tools { display: flex; gap: 6px; padding: 6px; border-top: 1px solid var(--wa-color-surface-border); }
+.jq-box .jq-explain :is(h2, h3, p, code, pre) { color: inherit; text-align: left; }
+.jq-box .jq-explain pre { margin: 4px 0; padding: 8px 10px; border: 0; border-radius: 6px; background: var(--wa-color-surface-raised); font: 13px/1.5 ui-monospace, Consolas, Menlo, monospace; white-space: pre-wrap; }
+.jq-box-list { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 8px 0; padding: 0; list-style: none; }
+.jq-box-list li { margin: 0; }
+.jq-box-list .jq-link { padding: 2px 8px; border: 1px solid var(--wa-color-surface-border); font: 13px ui-monospace, Consolas, Menlo, monospace; }
+
+/* Lessons as a notebook */
+.jq-notebook { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; background: #1e222a; color: #d7dae0; font: 16px/1.6 var(--wa-font-family-body); text-align: left; --right: #5fd39a; --wrong: #ffb086; --line: #3a404c; }
+.jq-notebook [hidden] { display: none !important; }
+.jq-notebook svg { flex: none; }
+.jq-notebook-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); background: #21252b; }
+.jq-notebook-bar i { width: 1px; height: 22px; margin: 0 6px; background: var(--line); }
+.jq-notebook-bar [role="status"] { margin-left: auto; padding: 0 8px; font-size: 13px; }
+.jq-notebook-main { position: relative; flex: 1; display: flex; min-height: 0; }
+.jq-notebook[data-narrow] .jq-notebook-side { position: absolute; z-index: 5; inset: 0 auto 0 0; width: 250px; box-shadow: 6px 0 20px #0008; }
+.jq-notebook[data-narrow] .jq-notebook-bar { padding-left: 4px; }
+.jq-notebook[data-narrow] .jq-page { --step: 12px; }
+.jq-cell:focus { outline: none; }
+.jq-notebook-side { flex: 0 0 230px; padding: 8px 0; overflow: auto; border-right: 1px solid var(--line); background: #21252b; font-size: 14px; }
+.jq-folder { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; font-weight: 600; }
+.jq-files { margin: 0; padding: 0; list-style: none; }
+.jq-files li { margin: 0; }
+.jq-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 12px 4px 28px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.jq-file span { flex: 1; overflow-wrap: anywhere; }
+.jq-file:disabled { opacity: 0.55; cursor: default; }
+.jq-file:hover:enabled, .jq-file[aria-current] { background: #2f3541; }
+.jq-folder span { flex: 1; }
+:is(.jq-file, .jq-folder) small { font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.jq-file > [role="img"] { color: var(--right); }
+.jq-crumbs { padding: 6px 14px; border-bottom: 1px solid var(--line); background: #181b21; font-size: 14px; }
+.jq-crumbs .jq-link { display: inline; width: auto; padding: 0 2px; }
+.jq-crumbs span { color: #a3abb9; } .jq-crumbs [aria-current] { color: inherit; }
+.jq-notebook-work { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.jq-notebook-tabs { display: flex; overflow-x: auto; background: #181b21; }
+.jq-notebook-tabs div { display: flex; align-items: center; border-right: 1px solid var(--line); }
+.jq-file-tab { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border: 0; border-top: 2px solid transparent; background: none; color: #a3abb9; font: inherit; font-size: 14px; white-space: nowrap; cursor: pointer; }
+.jq-file-tab[aria-current] { border-top-color: #61afef; background: #21252b; color: inherit; }
+.jq-notebook main { flex: 1; min-height: 0; }
+.jq-scroller { height: 100%; overflow: auto; }
+.jq-page { padding: 8px 20px 40vh 8px; }
+.jq-cell-text p { max-width: 110ch; }
+.jq-finish { margin: 8px 0 8px 56px; }
+.jq-page section > :is(h1, h2, h3) { margin: 14px 0 4px; color: inherit; font-family: inherit; line-height: 1.3; letter-spacing: normal; text-align: left; }
+/* Each level stands further in, so that a folded page still shows what belongs to what. A task lines up with its cells. */
+.jq-page { --step: 18px; }
+.jq-page section > h1 { font-size: 30px; }
+.jq-page section > h2 { margin: 28px 0 6px var(--step); padding-top: 6px; border-top: 1px solid var(--line); font-size: 24px; }
+.jq-page section > h3 { margin: 10px 0 2px calc(2 * var(--step)); font-size: 17px; }
+.jq-page section:has(> h2 > [aria-expanded="false"]) + section > h2 { margin-top: 6px; }
+.jq-fold { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; font-weight: 650; text-align: left; cursor: pointer; }
+.jq-fold:hover { background: #2a2f39; }
+.jq-fold svg { transition: transform 0.12s; }
+.jq-fold[aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.jq-cell { display: flex; padding: 4px 0; border-left: 4px solid transparent; }
+.jq-cell[data-selected] { border-color: #61afef; }
+.jq-cell.jq-cleared:not([data-selected]) { border-color: var(--right); }
+.jq-cell.jq-cleared .jq-prompt { color: var(--right); }
+.jq-auto-fold { display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 13px; cursor: pointer; }
+.jq-prompt { flex: 0 0 52px; padding: 5px 8px 0 0; color: #8f98a8; font: 13px ui-monospace, Consolas, Menlo, monospace; text-align: right; }
+.jq-cell-body { flex: 1; min-width: 0; }
+.jq-cell-body p { margin: 4px 0; color: inherit; }
+.jq-cell-body :is(p, li, .jq-option) code { padding: 1px 5px; border: 0; border-radius: 4px; background: #333946; color: inherit; font: 0.88em ui-monospace, Consolas, Menlo, monospace; }
+.jq-cell-body a, .jq-page a { color: #7cc0ff; }
+.jq-out pre { margin: 4px 0; padding: 4px 8px; border: 0; background: none; color: inherit; font: 14px/1.5 ui-monospace, Consolas, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.jq-out ul { margin: 4px 0; padding-left: 20px; }
+.jq-out .jq-checks { padding: 0; list-style: none; }
+.jq-out .jq-checks div { margin-left: 20px; color: #d7dae0; }
+.jq-out .jq-error, .jq-wrong { color: var(--wrong) !important; }
+.jq-right { color: var(--right) !important; }
+.jq-out summary { cursor: pointer; }
+.jq-quiet { color: #a3abb9 !important; }
+.jq-hints p { padding-left: 10px; border-left: 3px solid #ffd166; }
+.jq-prints { display: flex; gap: 10px; margin-top: 4px; padding: 6px 10px; border: 1px solid #61afef; border-radius: 6px; background: #282c34; font: 15px/1.5 ui-monospace, Consolas, Menlo, monospace; }
+.jq-prints:has(textarea:read-only) { border-color: var(--line); }
+.jq-predict { flex: 1; min-width: 0; padding: 0; border: 0; outline: none; background: none; color: inherit; font: inherit; resize: none; field-sizing: content; }
+.jq-predict::placeholder { color: #a3abb9; }
+.jq-option { display: block; width: 100%; margin: 6px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: #282c34; color: inherit; font: inherit; text-align: left; white-space: pre-wrap; cursor: pointer; }
+.jq-option:hover:enabled, .jq-option[data-picked] { border-color: #61afef; }
+.jq-option:disabled { cursor: default; }
+.jq-notebook .jq-page .jq-link, .jq-notebook .jq-actions .jq-link { display: inline-block; width: auto; }
+.jq-drawn-list { display: flex; flex-wrap: wrap; align-items: start; gap: 4px; margin: 8px 0; }
+.jq-drawn-list > code { margin: 8px 6px 0 0; }
+.jq-drawn-list span { display: grid; justify-items: center; }
+.jq-drawn-list b { min-width: 30px; padding: 6px 10px; border: 1px solid #61afef; border-radius: 4px; background: #282c34; font: 15px ui-monospace, Consolas, Menlo, monospace; text-align: center; }
+.jq-drawn-list small { color: #a3abb9; font-size: 12px; }
+
+/* Following names in the code */
+.jq-same-name { border-radius: 2px; background: #5b7bb455; }
+.jq-name-link, .jq-name-link * { color: #7ab8ff !important; text-decoration: underline; cursor: pointer; }
+.jq-explain .jq-use { display: flex; gap: 10px; width: 100%; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.jq-explain .jq-use:is(:hover, :focus-visible) { background: var(--wa-color-surface-raised); }
+.jq-use small { flex: none; min-width: 52px; color: var(--wa-color-text-quiet); font-size: 13px; }
+.jq-explain .jq-use code { overflow: hidden; padding: 0; background: none; font: 13px/1.5 ui-monospace, Consolas, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }

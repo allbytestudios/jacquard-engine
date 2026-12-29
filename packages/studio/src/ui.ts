@@ -3,7 +3,7 @@ import "@awesome.me/webawesome/dist/styles/themes/default.css";
 import "@awesome.me/webawesome/dist/components/button/button.js";
 import "@awesome.me/webawesome/dist/components/dialog/dialog.js";
 import type WaButton from "@awesome.me/webawesome/dist/components/button/button.js";
-import { createElement, type IconNode } from "lucide";
+import { CircleCheck, createElement, type IconNode } from "lucide";
 import "./studio.css";
 
 export function element<K extends keyof HTMLElementTagNameMap>(
@@ -27,6 +27,9 @@ export function icon(node: IconNode, label?: string): SVGElement {
   }
   return svg;
 }
+
+/** The sign for "this works", the same everywhere: a green circle with a check, and a green edge from `.jq-cleared`. */
+export const clearedSign = () => element("span", "jq-cleared-sign", icon(CircleCheck), "Cleared");
 
 interface ButtonOptions {
   icon: IconNode;

@@ -6,7 +6,7 @@ import { build } from "esbuild";
 const outDir = "packages/studio/src/generated";
 await mkdir(outDir, { recursive: true });
 
-for (const [name, entry] of [["runner", "sandbox/runner.ts"], ["checker", "checks/worker.ts"]]) {
+for (const [name, entry] of [["runner", "sandbox/runner.ts"], ["checker", "checks/worker.ts"], ["program", "lessons/worker.ts"]]) {
   const result = await build({
     entryPoints: [`packages/studio/src/${entry}`],
     bundle: true,

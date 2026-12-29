@@ -21,5 +21,6 @@ await build({
   },
 });
 await copyFile("LICENSE", `${outDir}/LICENSE`);
+await copyFile("packages/lessons/src/texts/LICENSE.md", `${outDir}/LICENSE-lesson-texts.md`);
 const version = { commit: git("rev-parse", "HEAD"), uncommittedChanges: git("status", "--porcelain") !== "" };
 await writeFile(`${outDir}/version.json`, `${JSON.stringify(version, null, 2)}\n`);

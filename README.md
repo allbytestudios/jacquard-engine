@@ -24,6 +24,7 @@ Named after the Jacquard machine (1804), the punched-card loom attachment that w
 | `@jacquard-engine/assets` | Loads graphics, sounds and music by name (stock defaults; uploads later) |
 | `@jacquard-engine/wasm` | Precompiled WebAssembly modules for heavy work (planned) |
 | `@jacquard-engine/studio` | The in-browser editor, compiler and sandboxed test runner |
+| `@jacquard-engine/lessons` | Coding lessons, as plain data |
 | `@jacquard-engine/games` | Ready-made games split into functions to write, with hidden tests |
 
 ## Development
@@ -36,4 +37,4 @@ npm test         # unit tests
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except the lesson texts, which are [CC BY-SA 4.0](packages/lessons/src/texts/LICENSE.md)

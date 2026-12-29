@@ -160,6 +160,18 @@ async function opensFiles() {
   assert.ok(!(await code.textContent()).includes("zzz"), "engine files can't be changed");
   await page.getByRole("tab", { name: "board.ts" }).click();
   await has("createBoard");
+  // Ctrl+click follows a name to where it is made, in another file too, and from there to its uses.
+  await openFile("turn.ts");
+  await code.getByText("GameState", { exact: true }).first().click({ modifiers: ["Control"] });
+  await has("export interface GameState");
+  await page.getByRole("tab", { name: "types.ts", selected: true }).waitFor();
+  await page.keyboard.press("Shift+F12");
+  const uses = page.getByRole("dialog", { name: "Where GameState is used" });
+  await uses.getByRole("button", { name: /^turn.ts, line/ }).first().click();
+  await page.getByRole("tab", { name: "turn.ts", selected: true }).waitFor();
+  await press("Close turn.ts");
+  await press("Close types.ts");
+  await page.getByRole("tab", { name: "board.ts" }).click();
   await press("Close board.ts");
   await has("getWinningLine");
   assert.equal(await page.getByRole("tablist", { name: "Open files" }).getByRole("tab").count(), 2);
@@ -311,10 +323,10 @@ async function teaches() {
   await shot("guide-overview");
   await guide.locator(".jq-map").scrollIntoViewIfNeeded();
   await shot("guide-map");
-  await guide.getByRole("link", { name: "getWinner: Done" }).click();
-  await guide.getByRole("heading", { name: "getWinner Done" }).waitFor();
+  await guide.getByRole("link", { name: "getWinner: Cleared" }).click();
+  await guide.getByRole("heading", { name: "getWinner Cleared" }).waitFor();
   await guide.getByRole("button", { name: "Next function" }).click();
-  await guide.getByRole("heading", { name: "isGameOver Done" }).waitFor();
+  await guide.getByRole("heading", { name: "isGameOver Cleared" }).waitFor();
   await guide.getByRole("button", { name: "functions/winning.ts" }).click();
   await guide.getByRole("heading", { name: "Functions in this file" }).waitFor();
   await guide.getByRole("button", { name: "How the code is organised" }).click();
@@ -355,7 +367,7 @@ async function teaches() {
     .replace(/for \(let cell[\s\S]*?return true;/, 'throw new Error("isBoardFull is not built yet");'));
   await checkNow();
   await status("placeMark", "Needs work");
-  await status("createBoard", "Done");
+  await status("createBoard", "Cleared");
   await status("isCellEmpty", "Needs work");
   await status("isBoardFull", "Not built yet");
   await done(1);
@@ -410,7 +422,7 @@ async function explains() {
   // Deeper: the guide opens at the same thing, beside the code.
   await rightClick("const board = placeMark", "placeMark");
   await about("placeMark").getByRole("button", { name: "Tell me more" }).click();
-  await guide.getByRole("heading", { name: "placeMark Done" }).waitFor();
+  await guide.getByRole("heading", { name: "placeMark Cleared" }).waitFor();
   assert.equal(await about("placeMark").isVisible(), false);
   assert.equal(await code.isVisible(), true);
 
@@ -423,7 +435,7 @@ async function explains() {
   assert.deepEqual(await effects(), [PLACE], "the game is still there");
   await openFile("scene.ts read-only");
   await press("Guide");
-  await guide.getByRole("heading", { name: "placeMark Done" }).waitFor();
+  await guide.getByRole("heading", { name: "placeMark Cleared" }).waitFor();
   await page.reload();
   await guide.waitFor(); // it was left open
   await press("Guide");
@@ -494,7 +506,7 @@ async function checksWhileTyping() {
   await says("Checking syntax…");
   await shot("typing");
   await status("nextPlayer", "Not passing yet");
-  await status("playTurn", "Done"); // tested with a finished nextPlayer
+  await status("playTurn", "Cleared"); // tested with a finished nextPlayer
   await settled();
   await says("Tests: 11 of 12 pass");
   await tick("playTurn").waitFor();
@@ -515,7 +527,7 @@ async function checksWhileTyping() {
   await underline.waitFor();
   assert.match(await underline.textContent(), /const oops/);
   await corner.getByRole("button", { name: `Syntax error: turn.ts, line ${wrong.split("\n").length + 1}` }).waitFor();
-  await status("playTurn", "Done");
+  await status("playTurn", "Cleared");
   await tick("playTurn").waitFor(); // even though the whole text was replaced
   await underline.hover();
   await page.locator(".cm-tooltip-lint").getByText("The code can't be read here").waitFor();
@@ -535,7 +547,7 @@ async function checksWhileTyping() {
 
   // Right again: green by itself.
   await write("turn.ts", turn);
-  await status("nextPlayer", "Done");
+  await status("nextPlayer", "Cleared");
   await settled();
   await says("Tests: 12 of 12 pass");
   await tick("nextPlayer").waitFor();
@@ -657,9 +669,213 @@ async function worksInAHostPage() {
   assert.deepEqual(problems, []);
 }
 
+/** Goes through the lists lesson as a learner might, in the notebook. */
+async function teachesLists() {
+  const { page, errors, shot } = await open();
+  await page.goto("http://localhost:4173/#lesson/D2");
+  const task = (title) => page.locator("section", { has: page.locator("h3", { hasText: new RegExp(`^${title.replace("?", "\\?")}(\\s*Cleared)?$`) }) }).last();
+  const says = (box, text) => box.getByText(text).first().waitFor();
+  const tool = (name) => page.getByRole("toolbar").getByRole("button", { name, exact: true }).click();
+  const write = async (box, text) => {
+    await box.locator(".cm-content").last().click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(text);
+  };
+  await page.locator(".jq-page").waitFor();
+
+  // Predict, see it written properly, then change the program.
+  const queue = task("Changing a list");
+  await queue.getByLabel("What does Changing a list print?").click();
+  await tool("Run");
+  await says(queue, "First type what you think it prints.");
+  await page.keyboard.insertText("dev, ben, cleo");
+  await page.keyboard.press("Control+Enter");
+  await says(queue, "Right.");
+  assert.equal(await queue.locator("textarea").inputValue(), '["Dev", "Ben", "Cleo"]');
+  await write(queue, 'console.log(["Dev", "Ben", "Cleo"]);');
+  await tool("Run");
+  await says(queue, 'but it should print ["Dev", "Ben", "Cleo", "Eli"]');
+  await write(queue, 'console.log(["Dev", "Ben", "Cleo", "Eli"]);');
+  await page.keyboard.press("Control+Enter");
+  await says(queue, "One way to do it");
+
+  // Suggestions after a dot, and following a name to its uses.
+  const program = page.locator(".jq-cell-code").first();
+  await program.locator(".cm-content").click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("\nscores.pu");
+  await page.locator(".cm-tooltip-autocomplete").getByText("push").waitFor();
+  await page.waitForTimeout(150); // suggestions can't be accepted at once, so that typing on doesn't pick one
+  await page.keyboard.press("Tab");
+  await program.getByText("scores.push").waitFor();
+  await program.locator(".cm-line").first().getByText("scores").click({ modifiers: ["Control"] });
+  await page.getByRole("dialog", { name: "Where scores is used" }).getByText("Used in 3 places").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Start again" }).click();
+
+  // A wrong guess gives nothing away. The learner guesses again, or runs the program, and only then reads why.
+  const positions = task("Positions");
+  const guess = positions.locator("textarea");
+  await guess.fill("red green 3");
+  await guess.press("Control+Enter");
+  await says(positions, "Not quite.");
+  assert.ok(!(await positions.innerText()).includes("Positions start at 0"));
+  assert.equal(await positions.locator(".jq-out pre").count(), 0);
+  await positions.getByRole("button", { name: "run the program" }).click();
+  await says(positions, "Positions start at 0");
+  assert.equal(await positions.locator(".jq-out pre").first().innerText(), "red\nblue\n3");
+
+  // The explanation says what a program does after it has run, not before.
+  const first = page.locator(".jq-cell-code").first();
+  assert.equal(await page.getByText("which is how many values it holds").count(), 0);
+  await first.locator(".cm-content").click();
+  await page.keyboard.press("Control+Enter");
+  await page.getByText("which is how many values it holds").waitFor();
+
+  // One Run shows what it prints, and checks it.
+  const total = task("Add them up");
+  await write(total, "const prices = [4, 10, 6];\nlet total = 20;\nconsole.log(total);");
+  await tool("Run");
+  await says(total, "With prices = [7]: ");
+  await tool("Hint");
+  await says(total, "Hint 1 of 3");
+  await write(total, "const prices = [4, 10, 6];\nlet total = 0;\nwhile (true) {}");
+  await tool("Run");
+  await total.getByText("[*]:").waitFor();
+  await tool("Stop");
+  await says(total, "Stopped.");
+  await write(total, "const prices = [4, 10, 6];\nlet total = 0;\nprices[9].x;");
+  await tool("Run");
+  await says(total, "Line 3: Cannot read properties of undefined");
+  await says(total, "exists, but it has no value at that position"); // and the same in plain words
+  await total.locator(".cm-lintRange-error").waitFor();
+
+  // Words and signs explain themselves.
+  await write(total, "const prices = [4, 10, 6];\nlet total = 0;\nfor (const price of prices) total = total + price;");
+  const card = total.getByRole("dialog");
+  await total.locator(".cm-line").nth(2).getByText("for", { exact: true }).click({ button: "right" });
+  await card.getByRole("heading", { name: "for...of" }).waitFor();
+  await page.keyboard.press("Escape");
+  await total.locator(".cm-line").nth(1).getByText("total").click();
+  await page.keyboard.press("F1");
+  await card.getByText("It changes on line 3.").waitFor();
+  await page.keyboard.press("Escape");
+  await tool("Guide");
+  await card.getByRole("button", { name: "[ ] makes a list" }).click();
+  await card.getByText("JavaScript calls it an").waitFor();
+  await page.keyboard.press("Escape");
+  await shot("notebook");
+
+  // Shift+Enter goes on to the next cell. Programs are saved, and can go back to how they were.
+  await total.locator(".cm-content").click();
+  await page.keyboard.press("Shift+Enter");
+  await says(total, "Right.");
+  await page.locator(".jq-cell-text[data-selected]").getByText("Use a loop to fill").waitFor();
+  await page.keyboard.press("Shift+Enter"); // from the text on to its program
+  await page.locator(".jq-cell-code[data-selected]").getByText("const passed").waitFor();
+  await page.keyboard.press("Control+S");
+  await page.getByText("Saved in this browser").waitFor();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText("// my last words");
+  await page.reload(); // at once: the last edit must survive this too
+  await page.getByText("// my last words").waitFor();
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await page.getByText("which is how many values it holds").waitFor(); // seen before, so still there
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await total.getByText("total + price").waitFor();
+  await total.locator(".cm-content").click();
+  await tool("Start again");
+  assert.ok(!(await total.locator(".cm-content").innerText()).includes("total + price"));
+
+  // What works is cleared. It folds when the next section is started, unless that is switched off.
+  const cleared = (box) => box.locator("h3 .jq-cleared-sign");
+  await cleared(total).waitFor();
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await total.locator(".cm-content").waitFor();
+  await page.reload();
+  const next = task("Build a new list");
+  await next.locator(".cm-content").scrollIntoViewIfNeeded();
+  const before = (await next.locator(".cm-content").boundingBox()).y;
+  await next.locator(".cm-content").click();
+  await total.locator(".cm-content").waitFor({ state: "hidden" });
+  assert.ok(Math.abs((await next.locator(".cm-content").boundingBox()).y - before) < 2, "stays in place while the rest folds");
+  await cleared(total).waitFor();
+  await page.getByRole("button", { name: "Collapse all" }).click();
+  assert.equal(await page.locator(".jq-cell:visible").count(), 1);
+  await page.getByLabel("Auto-hide cleared").uncheck();
+  await page.reload();
+  assert.equal(await page.getByLabel("Auto-hide cleared").isChecked(), false);
+  await next.locator(".cm-content").click();
+  await total.locator(".cm-content").waitFor();
+  await page.getByLabel("Auto-hide cleared").check();
+  await page.getByRole("button", { name: "Expand all" }).click();
+
+  // Headings fold.
+  const heading = page.getByRole("button", { name: "Use it" });
+  await heading.click();
+  await total.waitFor({ state: "hidden" });
+  await heading.click();
+
+  // The program must not reach the page it is on.
+  await write(total, "console.log(typeof document, typeof localStorage, self.origin);");
+  await tool("Run");
+  await says(total, "undefined undefined null");
+
+  // The final test, with one wrong answer. Passing it completes the lesson.
+  const { lists } = await import("../packages/lessons/src/texts/d2-lists.ts");
+  for (const [i, versions] of lists.test.entries()) {
+    const box = task(`Problem ${i + 1}`);
+    let [item] = versions;
+    if (item.kind === "choice") {
+      await box.locator(".jq-option").nth(item.options.findIndex(({ best }) => !best)).click();
+      await says(box, "Not the best choice.");
+      await box.getByRole("button", { name: "Try another one" }).click();
+      item = versions[1];
+      await box.locator(".jq-option").nth(item.options.findIndex(({ best }) => best)).click();
+    } else if (item.kind === "write") {
+      await write(box, item.solution);
+      await tool("Run");
+    } else {
+      await box.locator("textarea").fill(item.output.join(" "));
+      await tool("Run");
+    }
+    await says(box, "Right.");
+  }
+  await page.getByText("Lists is completed.").waitFor();
+  assert.match(await page.locator(".jq-file[aria-current]").innerText(), /\d\d%/);
+  assert.match(await page.locator(".jq-folder").innerText(), /1.1 Intro to data\s*\d+%/);
+  await page.getByRole("button", { name: "lists.ts completed" }).waitFor();
+
+  // On a phone, the files start out hidden.
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.locator(".jq-notebook-side").waitFor({ state: "hidden" });
+  await page.reload();
+  await page.locator(".jq-page").waitFor();
+  assert.equal(await page.locator(".jq-notebook-side").isVisible(), false);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".jq-scroller")].every((n) => n.scrollWidth <= n.clientWidth)), "fits a phone");
+  await shot("notebook-phone");
+  // A link to a step lands on that step, at any width.
+  for (const width of [375, 768, 1280]) {
+    for (const [step, name] of [["examples", "Examples"], ["use", "Use it"], ["test", "Final test"]]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("about:blank");
+      await page.goto(`http://localhost:4173/#lesson/D2/${step}`);
+      await page.locator(".jq-page").waitFor();
+      await page.waitForTimeout(400); // the editors measure themselves a moment later
+      const off = await page.getByRole("button", { name: new RegExp(`^${name}`) }).evaluate((node) =>
+        node.getBoundingClientRect().top - node.closest(".jq-scroller").getBoundingClientRect().top);
+      assert.ok(Math.abs(off) < 60, `${step} at ${width} px is off by ${off}`);
+    }
+  }
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.getByRole("heading", { name: "Jacquard Engine" }).or(page.locator(".jq-home")).first().waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, worksInAHostPage]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesLists, worksInAHostPage]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

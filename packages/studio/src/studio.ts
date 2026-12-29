@@ -79,6 +79,7 @@ export function mountStudio(parent: HTMLElement, { gameId, draftKey, onExit }: S
         checker.edit(path);
       },
       onBreakpoints: updateBreakpoints,
+      onOpen: showOpenFile,
       onExplain: (place, at) => card.show(findTopic(guide, functions, editor.source(place.path), place), place.word, at),
       inspect(path, name) {
         const step = paused?.recording.steps[paused.shown];
