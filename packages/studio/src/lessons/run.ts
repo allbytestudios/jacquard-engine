@@ -1,4 +1,4 @@
-import type { ChangeTask, ChoiceTask, Plain, PredictTask, WriteTask } from "@jacquard-engine/lessons";
+import type { ChangeTask, ChoiceTask, Plain, PredictTask, ProgramCheck, WriteTask } from "@jacquard-engine/lessons";
 import { runScripts } from "../checks/frame";
 import { judgeChange, judgeChoice, judgePrediction, judgeProgram, writePrediction, type CheckOutcome } from "./judge";
 import { parseProgramResult, prepare, type Problem, type ProgramResult } from "./program";
@@ -14,17 +14,17 @@ export interface TaskResult {
   written?: string;
 }
 
-/** Runs a program in a hidden sandboxed frame, which is placed in `parent` for as long as it takes. `signal` stops it. */
-export async function runProgram(parent: HTMLElement, source: string, signal?: AbortSignal): Promise<ProgramResult> {
-  return (await runWith(parent, source, [{}], signal))[0]!;
+/** Runs a program in a hidden sandboxed frame, which is placed in `parent` for as long as it takes. `signal` stops it. It can use variables from the programs `above`. */
+export async function runProgram(parent: HTMLElement, source: string, signal?: AbortSignal, above: string[] = []): Promise<ProgramResult> {
+  return (await runWith(parent, source, [{ given: {}, above }], signal))[0]!;
 }
 
-/** Runs a program once for each set of starting values. */
-function runWith(parent: HTMLElement, source: string, sets: Record<string, Plain>[], signal?: AbortSignal): Promise<ProgramResult[]> {
+/** Runs a program once for each set of starting values and programs above it. */
+function runWith(parent: HTMLElement, source: string, sets: { given: Record<string, Plain>; above: string[] }[], signal?: AbortSignal): Promise<ProgramResult[]> {
   const results: ProgramResult[] = [];
   const scripts: { id: string; code: string }[] = [];
-  sets.forEach((given, i) => {
-    const prepared = prepare(source, given);
+  sets.forEach(({ given, above }, i) => {
+    const prepared = prepare(source, given, above);
     if ("error" in prepared) results[i] = { output: [], values: {}, error: prepared.error };
     else scripts.push({ id: String(i), code: prepared.script });
   });
@@ -45,11 +45,13 @@ function runWith(parent: HTMLElement, source: string, sets: Record<string, Plain
   });
 }
 
-/** Checks a program someone wrote for a task. */
-export async function checkProgram(parent: HTMLElement, task: WriteTask, source: string, signal?: AbortSignal): Promise<TaskResult> {
+/** Checks a program someone wrote for a task. `above` gives the programs whose variables it can use in a check. */
+export async function checkProgram<Check extends ProgramCheck>(
+  parent: HTMLElement, task: Pick<WriteTask, "id"> & { checks: Check[] }, source: string, signal?: AbortSignal, above: (check: Check) => string[] = () => [],
+): Promise<TaskResult> {
   const prepared = prepare(source);
   if ("error" in prepared) return { passed: false, problem: prepared.error };
-  const results = await runWith(parent, source, task.checks.map(({ given }) => given ?? {}), signal);
+  const results = await runWith(parent, source, task.checks.map((check) => ({ given: check.given ?? {}, above: above(check) })), signal);
   const checks = task.checks.map((check, i) => judgeProgram(check, results[i]!));
   return { passed: checks.every(({ passed }) => passed), checks };
 }

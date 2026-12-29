@@ -33,6 +33,8 @@ interface FileNames {
   source: string;
   bindings: Binding[];
   top: Map<string, Binding>;
+  /** Names that are used but not made here. */
+  free: string[];
   /** What a name means at this place. */
   resolve(name: string, at: SyntaxNode): Binding | undefined;
 }
@@ -49,6 +51,31 @@ export function findName(files: CodeFile[], path: string, at: number): FoundName
     .flatMap((binding) => binding.uses.map(({ from, to }) => ({ path: other.path, from, to }))));
   const { name, node } = home.binding;
   return { name, made: { path: home.path, from: node.from, to: node.to }, uses };
+}
+
+/** The names a program uses without making them, such as `console`. */
+export const freeNames = (source: string): string[] => read(source).free;
+
+/** The names a program makes outside its loops, blocks and functions. */
+export const madeNames = (source: string): string[] => [...read(source).top.keys()];
+
+/** Where a program makes one of those names. */
+export function placeOfName(source: string, name: string): { from: number; to: number } | undefined {
+  const node = read(source).top.get(name)?.node;
+  return node && { from: node.from, to: node.to };
+}
+
+/** The names whose value a program replaces, or may change by calling something on it, as in `scores.push(1)`. */
+export function changedNames(source: string): string[] {
+  const found = new Set<string>();
+  typescriptLanguage.parser.parse(source).topNode.cursor().iterate(({ node }) => {
+    if (!["AssignmentExpression", "PostfixExpression", "UnaryExpression", "CallExpression"].includes(node.name)) return;
+    let target = node.name === "UnaryExpression" ? node.lastChild : node.firstChild;
+    if (node.name === "CallExpression" && target?.name !== "MemberExpression") return;
+    while (target?.name === "MemberExpression") target = target.firstChild;
+    if (target?.name === "VariableName") found.add(source.slice(target.from, target.to));
+  });
+  return [...found];
 }
 
 /** Follows imports to the file that makes the name. A name from a package leads to its import. */
@@ -115,8 +142,13 @@ function analyse(source: string): FileNames {
     }
     return undefined;
   };
-  for (const node of used) resolve(textOf(node), node)?.uses.push(node);
-  return { source, bindings, top: scopes.get(keyOf(root)) ?? new Map(), resolve };
+  const free = new Set<string>();
+  for (const node of used) {
+    const binding = resolve(textOf(node), node);
+    if (binding) binding.uses.push(node);
+    else free.add(textOf(node));
+  }
+  return { source, bindings, top: scopes.get(keyOf(root)) ?? new Map(), free: [...free], resolve };
 }
 
 /** What a value is, as far as the code says so plainly. */

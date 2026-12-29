@@ -7,6 +7,7 @@ import { Decoration, EditorView, gutter, GutterMarker, hoverTooltip, keymap, typ
 import type { SourceFile } from "@jacquard-engine/games/sources";
 import { basicSetup } from "codemirror";
 import type { Place } from "./guide/explain";
+import { redLine } from "./lessons/errors";
 import { nameTools } from "./name-tools";
 
 export interface EditorEvents {
@@ -157,7 +158,7 @@ export class CodeEditor {
       from: line.from + line.text.search(/\S|$/),
       to: line.to,
       severity: "error",
-      message: `The code can't be read here: ${problem.message}. The mistake may also be just before this.`,
+      message: redLine(problem.message),
     }] : []));
   }
 

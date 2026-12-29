@@ -1,17 +1,19 @@
-import { before, course, lessons, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
+import { course, lessons, projects, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
 import { describe, expect, it } from "vitest";
 import { Device, NOBODY } from "./device";
 import { explainAll, explainAt } from "./explain";
 import { judgeChange, judgePrediction, judgeProgram, writePrediction } from "./judge";
+import { fixedRounds, waiting } from "./play";
 import { parseProgramResult, prepare, type ProgramResult } from "./program";
 import { explainIds, LessonProgress, type TopicRecord } from "./progress";
 import { memoryRecords } from "./records";
+import { neededPrograms } from "./share";
 import { lockedBy } from "./unlock";
 import { vary } from "./vary";
 
 /** Runs a program as the sandbox does, but right here. */
-function run(source: string, given?: ProgramCheck["given"]): ProgramResult {
-  const prepared = prepare(source, given);
+function run(source: string, given?: ProgramCheck["given"], above?: string[]): ProgramResult {
+  const prepared = prepare(source, given, above);
   if ("error" in prepared) return { output: [], values: {}, error: prepared.error };
   let sent: unknown;
   new Function("self", "postMessage", "console", `const __jqProgram = (...args) => self.__jqProgram(...args);${prepared.script}`)(
@@ -35,13 +37,14 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
   const predicted = all.filter((item): item is PredictTask => item.kind === "predict");
 
   it("is an approved topic, and every task has its own id", () => {
-    expect(course.flatMap(({ topics }) => topics)).toContainEqual({ id: lesson.id, title: lesson.title });
+    expect(course.flatMap(topicsOf)).toContainEqual(expect.objectContaining({ id: lesson.id, title: lesson.title }));
     expect(new Set(all.map(({ id }) => id)).size).toBe(all.length);
   });
 
   it.each(written)("$id: the solution passes, the start and fixed answers do not", (item) => {
     expect(check(item, item.solution).filter(({ passed }) => !passed)).toEqual([]);
     expect(passes(item, item.code)).toBe(false);
+    if (item.checks.every(({ given }) => !given)) return; // there, one fixed answer is the task
     // The right answer to the first check, written down without working it out.
     const fixed = Object.entries(item.checks[0]!.holds!).map(([name, value]) => `var ${name} = ${JSON.stringify(value)};`).join("\n");
     const start = item.code.split("\n").filter((line) => /^const \w+ = .*;$/.test(line) && !Object.keys(item.checks[0]!.holds!).some((name) => line.startsWith(`const ${name} `)));
@@ -56,12 +59,14 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
   it.each(predicted.filter(({ change }) => change))("$id: the change can be made, and isn't there yet", (item) => {
     expect(changed(item, item.change!.solution).filter(({ passed }) => !passed)).toEqual([]);
     expect(changed(item, item.code)[0]!.passed).toBe(false);
-    expect(changed(item, item.change!.output.map((line) => `console.log(${JSON.stringify(line)});`).join("\n"))[1]!.passed).toBe(false);
+    if (item.change!.uses.length > 0) expect(changed(item, item.change!.output.map((line) => `console.log(${JSON.stringify(line)});`).join("\n"))[1]!.passed).toBe(false);
   });
 
   it("explains with programs that run", () => {
     expect(explainIds(lesson).length).toBeGreaterThan(0); // running them is what counts as read
-    for (const block of lesson.explain) if (block.kind === "code") expect(run(block.code).error, block.code).toBeUndefined();
+    const codes = lesson.explain.flatMap((block) => (block.kind === "code" ? [block.repaired ?? block.code] : []));
+    codes.forEach((code, i) => expect(run(code, {}, codes.slice(0, i)).error, code).toBeUndefined());
+    for (const block of lesson.explain) if (block.kind === "code" && block.repaired) expect(run(block.code).error, "starts out broken").toBeDefined();
   });
 
   it("says what to make, of which type, and when a loop is needed", () => {
@@ -79,7 +84,7 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
   });
 
   it("tests this topic and earlier ones, in several versions, without hinting at which", () => {
-    const order = [...before, ...course.flatMap(({ topics }) => topics)].map(({ id }) => id);
+    const order = course.flatMap(topicsOf).map(({ id }) => id);
     for (const versions of lesson.test) {
       expect(versions.length).toBeGreaterThan(1);
       expect(new Set(versions.map(({ kind }) => kind)).size).toBe(1);
@@ -89,8 +94,67 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
         for (const id of needs) expect(order).toContain(id);
       }
     }
-    expect(lesson.test.some(([first]) => !first!.needs!.includes(lesson.id)), "one that needs only earlier topics").toBe(true);
+    if (lesson.id !== order[0]) expect(lesson.test.some(([first]) => !first!.needs!.includes(lesson.id)), "one that needs only earlier topics").toBe(true);
     for (const item of all) if (item.kind === "choice") expect(item.options.filter(({ best }) => best)).toHaveLength(1);
+  });
+});
+
+describe.each(Object.values(projects))("milestone $id", (game) => {
+  const outcomes = (step: (typeof game.steps)[number], source: string) =>
+    step.checks.map((item) => judgeProgram(item, run(source, {}, [fixedRounds(item.rounds)])));
+  const works = (step: (typeof game.steps)[number], source: string) => outcomes(step, source).every(({ passed }) => passed);
+
+  it("is in the course, and marked as ready there", () => {
+    expect(course.map(({ milestone }) => milestone).filter(({ ready }) => ready).map(({ id, title }) => [id, title])).toContainEqual([game.id, game.title]);
+  });
+
+  it("has steps that each need new work, and keep what worked before", () => {
+    let start = game.code;
+    for (const step of game.steps) {
+      expect(works(step, start), step.title).toBe(false);
+      expect(outcomes(step, step.solution).filter(({ passed }) => !passed), step.title).toEqual([]);
+      for (const name of step.checks.flatMap(({ holds = {} }) => Object.keys(holds))) expect(step.text, step.id).toContain(`\`${name}\``);
+      expect(run(start, {}, [fixedRounds(step.checks[0]!.rounds)]).error, "runs without its new part").toBeUndefined();
+      start = step.solution;
+    }
+  });
+
+  it("explains itself, and every word and sign in it", () => {
+    for (const block of game.explain) if (block.kind === "code") expect(run(block.code, {}, [fixedRounds(game.sample)])).toMatchObject({ output: game.sample[0] });
+    for (const { solution } of game.steps) {
+      for (const { 0: word, index } of solution.matchAll(/\w+|[^\s\w]/g)) {
+        const found = explainAt(solution, index, [], game.names);
+        expect(found, word).toBeDefined();
+        expect(found!.what, word).not.toMatch(/^Nothing in this program/);
+      }
+    }
+  });
+});
+
+describe("rock, paper, scissors", () => {
+  const [, , , last] = projects["rock-paper-scissors"]!.steps;
+
+  it("notices a loop that goes on too long or stops too early", () => {
+    const wrong = (from: string, to: string) => last!.checks.map((item) => judgeProgram(item, run(last!.solution.replace(from, to), {}, [fixedRounds(item.rounds)])));
+    expect(wrong("&&", "||")[0]!.detail).toContain("the game should be over by now");
+    expect(wrong("playerPoints < 3", "playerPoints < 2")[0]!.passed).toBe(false);
+  });
+
+  it("waits for the player wherever the program asks", () => {
+    expect(waiting(last!.solution)).toMatchObject({ code: expect.stringContaining("const player = (await playerChooses());") });
+    expect(waiting("const same = playerChooses() === playerChooses();")).toEqual({ code: "const same = (await playerChooses()) === (await playerChooses());" });
+    expect(waiting("const f = () => playerChooses();")).toHaveProperty("error");
+    expect(waiting("const = 1;")).toHaveProperty("error");
+  });
+
+  it("counts its steps, and is completed as a milestone", async () => {
+    const progress = await LessonProgress.open({ load: () => ({}), save() {} });
+    const game = projects["rock-paper-scissors"]!;
+    expect([progress.status(game.id), progress.percent(game.id)]).toEqual(["not started", 0]);
+    progress.record(game, game.steps[0]!, true);
+    expect([progress.status(game.id), progress.percent(game.id)]).toEqual(["in progress", 25]);
+    progress.completeMilestone(game.id);
+    expect(progress.status(game.id)).toBe("completed");
   });
 });
 
@@ -113,19 +177,45 @@ describe("running a program", () => {
 
   it("does not trust what comes back", () => {
     for (const data of [undefined, null, 3, {}, { output: [1] }, { output: [], values: 3 }]) {
-      expect(parseProgramResult(data).error).toEqual({ message: "The program could not run." });
+      expect(parseProgramResult(data).error).toEqual({ message: "We couldn't run your program." });
     }
-    expect(parseProgramResult("timeout").error!.message).toContain("endless loop");
+    expect(parseProgramResult("timeout").error!.message).toContain("a loop that never ends");
     expect(parseProgramResult({ output: [], values: [["a", null], 4, ["b", { text: "1", value: 1 }]] }).values).toEqual({ b: { text: "1", value: 1 } });
+  });
+});
+
+describe("using variables from programs above", () => {
+  const above = ["const scores = [1, 2];\nconsole.log(scores);", "scores.push(3);", "nope;", "const other = 5;"];
+
+  it("brings along only what is needed, and prints only its own lines", () => {
+    expect(neededPrograms("console.log(scores.length);", above)).toEqual(above.slice(0, 2));
+    expect(run("console.log(scores.length);", {}, above)).toMatchObject({ output: ["3"], values: {} });
+    expect(neededPrograms("console.log(1);", above)).toEqual([]);
+  });
+
+  it("lets a program make the same name again", () => {
+    expect(run("const scores = 7;\nconsole.log(scores + other);", {}, above).output).toEqual(["12"]);
+    expect(run("console.log(a);", {}, ["const a = 1;", "const a = 2;"]).output).toEqual(["2"]);
+  });
+
+  it("counts lines from its own start, and says so when a program above fails", () => {
+    expect(run("scores;\nmissing;", {}, above).error).toMatchObject({ message: "missing is not defined" });
+    expect(run("console.log(b);", {}, ["const b = nope;"]).error!.message).toBe("This program needs one of the programs above, and that one stops with an error: nope is not defined");
+    expect(run("console.log(b);", {}, ["const b = ;\nconst c = 1;"]).error).toBeDefined();
+  });
+
+  it("explains a name from above", () => {
+    expect(explainAt("scores;", 0, above)!.what).toContain("comes from one of the programs above");
+    expect(explainAt("prise * 2;", 0)!.what).toContain("Nothing in this program creates `prise`");
   });
 });
 
 describe("saying what went wrong", () => {
   it("names the variable", () => {
     const total = task("total");
-    expect(check(total, "const prices = [4, 10, 6];")[0]!.detail).toBe("There is no variable called `total` outside the loops and blocks.");
+    expect(check(total, "const prices = [4, 10, 6];")[0]!.detail).toBe("There's no variable named `total`. If you created it inside `{ }`, it only exists there, so create it outside.");
     expect(check(total, "const prices = [4, 10, 6];\nlet total = 14;")[0]).toEqual({
-      name: "4, 10 and 6 make 20", passed: false, given: [], expected: ["total = 20"], actual: ["total = 14"], detail: "`total` is 14, but it should be 20.",
+      name: "4, 10 and 6 add up to 20", passed: false, given: [], expected: ["total = 20"], actual: ["total = 14"], detail: "`total` is 14, but it should be 20.",
     });
   });
 
@@ -167,7 +257,7 @@ describe("changing the temperatures program to print 8", () => {
   const item = lessons.D2!.examples.find(({ id }) => id === "counting")!;
   const loop = "for (const temperature of temperatures) {\n  if (temperature > 17) {\n    warm = warm + 1;\n  }\n}";
   const verdict = (source: string) => changed(item, source).map(({ passed, detail }) => detail ?? passed);
-  const must = "The program must include and use an array (a list) and a loop.";
+  const must = "Your program needs to use an array (a list) and a loop.";
 
   it.each([
     ["more values", `const temperatures = [18, 21, 16, 20, 25, 19, 22, 30, 18];\nlet warm = 0;\n${loop}\nconsole.log(warm);`],
@@ -180,14 +270,14 @@ describe("changing the temperatures program to print 8", () => {
   ])("accepts %s", (_, source) => expect(verdict(source)).toEqual([true, true]));
 
   it.each([
-    ["nothing but the answer", "console.log(8);", "There is no array in it."],
-    ["no loop", "const temperatures = [1, 2, 3, 4, 5, 6, 7, 8];\nconsole.log(temperatures.length);", "There is no loop in it."],
-    ["no array", "let warm = 0;\nfor (let i = 0; i < 8; i++) warm++;\nconsole.log(warm);", "There is no array in it."],
-    ["a loop that ignores the array", "const t = [1];\nlet warm = 0;\nfor (let i = 0; i < 8; i++) warm++;\nconsole.log(warm);", "It prints the same when the array is empty."],
-    ["a loop that changes something else", `const temperatures = [18];\nlet warm = 0;\n${loop}\nconsole.log(8);`, "It prints the same when the array is empty."],
-    ["a start of 8 and a loop that does nothing", `const temperatures = [1];\nlet warm = 8;\n${loop}\nconsole.log(warm);`, "It prints the same when the array is empty."],
-    ["the array's length beside a loop", "const t = [1, 2, 3, 4, 5, 6, 7, 8];\nfor (const x of t) {}\nconsole.log(t.length);", "It prints the same without the loop."],
-    ["the answer inside the loop", "const t = [1, 2];\nlet warm = 0;\nfor (const x of t) warm = 8;\nconsole.log(warm);", "The loop doesn't work out the result from the values in the array."],
+    ["nothing but the answer", "console.log(8);", "Right now, it doesn't have an array."],
+    ["no loop", "const temperatures = [1, 2, 3, 4, 5, 6, 7, 8];\nconsole.log(temperatures.length);", "Right now, it doesn't have a loop."],
+    ["no array", "let warm = 0;\nfor (let i = 0; i < 8; i++) warm++;\nconsole.log(warm);", "Right now, it doesn't have an array."],
+    ["a loop that ignores the array", "const t = [1];\nlet warm = 0;\nfor (let i = 0; i < 8; i++) warm++;\nconsole.log(warm);", "Right now, it prints the same thing even when the array is empty."],
+    ["a loop that changes something else", `const temperatures = [18];\nlet warm = 0;\n${loop}\nconsole.log(8);`, "Right now, it prints the same thing even when the array is empty."],
+    ["a start of 8 and a loop that does nothing", `const temperatures = [1];\nlet warm = 8;\n${loop}\nconsole.log(warm);`, "Right now, it prints the same thing even when the array is empty."],
+    ["the array's length beside a loop", "const t = [1, 2, 3, 4, 5, 6, 7, 8];\nfor (const x of t) {}\nconsole.log(t.length);", "Right now, it prints the same thing without the loop."],
+    ["the answer inside the loop", "const t = [1, 2];\nlet warm = 0;\nfor (const x of t) warm = 8;\nconsole.log(warm);", "Right now, the loop doesn't use the values in the array to get the result."],
   ])("rejects %s", (_, source, reason) => expect(verdict(source)).toEqual([true, `${must} ${reason}`]));
 
   it("says what it printed instead", () => {
@@ -202,11 +292,11 @@ describe("progress", () => {
   it("completes a topic when every test problem was solved, in any version", async () => {
     const store = memory();
     const progress = await LessonProgress.open(store);
-    expect([progress.status("D2"), progress.suggested()?.id]).toEqual(["not started", "D2"]);
+    expect([progress.status("D2"), progress.suggested()?.id]).toEqual(["not started", "E1"]);
     runExplained(progress);
     expect([progress.status("D2"), progress.isDone(lesson, "explain"), progress.isDone(lesson, "use")]).toEqual(["in progress", true, false]);
     lesson.test.forEach((versions, i) => progress.record(lesson, versions[i % 2]!, true));
-    expect([progress.status("D2"), progress.isDone(lesson, "use"), progress.suggested()]).toEqual(["completed", false, undefined]);
+    expect([progress.status("D2"), progress.isDone(lesson, "use"), progress.suggested("2")]).toEqual(["completed", false, undefined]);
     expect((await LessonProgress.open(memory(store.topics))).status("D2")).toBe("completed");
   });
 
@@ -226,26 +316,27 @@ describe("progress", () => {
   it("counts how much is covered", async () => {
     const progress = await LessonProgress.open(memory());
     const parts = explainIds(lesson).length + lesson.examples.length + lesson.use.length + lesson.test.length;
-    expect([progress.percent("D2"), progress.percent("D1"), progress.groupPercent("1.1")]).toEqual([0, 0, 0]);
+    expect([progress.percent("D2"), progress.percent("D1"), progress.bookPercent("2")]).toEqual([0, 0, 0]);
     runExplained(progress);
     progress.record(lesson, lesson.use[0]!, true);
     progress.record(lesson, lesson.use[1]!, false);
     expect(progress.percent("D2")).toBe(Math.floor((100 * (explainIds(lesson).length + 1)) / parts));
     for (const task of [...lesson.use, ...lesson.test.map(([first]) => first!)]) progress.record(lesson, task, true);
     for (const { id } of lesson.examples) progress.record(lesson, { id: `${id}-change` }, true);
-    expect([progress.percent("D2"), progress.groupPercent("1.1")]).toEqual([100, 20]);
+    expect([progress.percent("D2"), progress.bookPercent("2")]).toEqual([100, 20]);
   });
 
   it("knows the next step, in the course, a group and a lesson", async () => {
     const progress = await LessonProgress.open(memory());
-    expect([progress.suggested("1.1")?.id, progress.suggested("1.2"), progress.nextStep(lesson)]).toEqual(["D2", undefined, "explain"]);
+    progress.completeMilestone("rock-paper-scissors");
+    expect([progress.suggested("2")?.id, progress.suggested("3"), progress.nextStep(lesson)]).toEqual(["D1", undefined, "explain"]);
     runExplained(progress);
     for (const item of lesson.examples) progress.record(lesson, item, true);
     expect([progress.nextStep(lesson), progress.isCleared(lesson, lesson.examples[0]!)]).toEqual(["examples", false]);
     for (const { id } of lesson.examples) progress.record(lesson, { id: `${id}-change` }, true);
     expect([progress.nextStep(lesson), progress.isCleared(lesson, lesson.examples[0]!)]).toEqual(["use", true]);
     for (const [first] of lesson.test) progress.record(lesson, first!, true);
-    expect([progress.suggested("1.1"), progress.nextStep(lesson)]).toEqual([undefined, undefined]);
+    expect([progress.suggested("2")?.id, progress.nextStep(lesson)]).toEqual(["D1", undefined]);
   });
 
   it("keeps the learner's own programs, which don't count as progress", async () => {
@@ -259,26 +350,32 @@ describe("progress", () => {
 
 });
 
-describe("opening the next group", () => {
-  const groups = [
-    { id: "a", title: "A", topics: [], milestones: [{ id: "game", title: "Game", ready: true as const }] },
-    { id: "b", title: "B", topics: [], milestones: [{ id: "later", title: "Later" }] },
-    { id: "c", title: "C", topics: [] },
-  ];
-  const locks = (...done: string[]) => groups.map(({ id }) => lockedBy(groups, id, (item) => done.includes(item))?.id);
+describe("opening the next book", () => {
+  const milestone = (id: string, ready?: true) => ({ id, title: id, number: "", chapter: "", ...(ready && { ready }) });
+  const books = [{ id: "a", milestone: milestone("game", true) }, { id: "b", milestone: milestone("later") }, { id: "c", milestone: milestone("last") }];
+  const locks = (...done: string[]) => books.map(({ id }) => lockedBy(books, id, (item) => done.includes(item))?.id);
 
-  it("needs the milestones before it, but not one that can't be played yet", () => {
+  it("needs every milestone before it, also one that can't be played yet", () => {
     expect(locks()).toEqual([undefined, "game", "game"]);
-    expect(locks("game")).toEqual([undefined, undefined, undefined]);
+    expect(locks("game")).toEqual([undefined, undefined, "later"]);
+    expect(locks("game", "later")).toEqual([undefined, undefined, undefined]);
   });
 
-  it("locks nothing in the course that nobody could open", async () => {
+  it("locks everything after the first game at the start", async () => {
     const progress = await LessonProgress.open({ load: () => ({}), save() {} });
-    for (const { id, milestones = [] } of course) {
-      if (milestones.every(({ ready }) => !ready)) expect(progress.isUnlocked(id) || progress.lockedBy(id)!.ready, id).toBe(true);
-    }
-    progress.completeMilestone("guess-the-number");
-    expect(progress.isMilestoneDone("guess-the-number")).toBe(true);
+    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, "rock-paper-scissors", "rock-paper-scissors", "rock-paper-scissors"]);
+    expect(progress.suggested("2")).toBeUndefined();
+    progress.completeMilestone("rock-paper-scissors");
+    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, undefined, "guess-the-word", "guess-the-word"]);
+    progress.forgetMilestone("rock-paper-scissors");
+    expect(progress.isUnlocked("2")).toBe(false);
+  });
+
+  it("numbers books, chapters and lessons like versions, and the milestone last", () => {
+    expect(course.map(({ number }) => number)).toEqual(["1.0", "2.0", "3.0", "4.0"]);
+    expect(course[2]!.chapters.map(({ number }) => number)).toEqual(["3.1", "3.2"]);
+    expect(course.map(({ id, chapters, milestone }) => [id, chapters.length, milestone.number])).toEqual([["1", 1, "1.2.1"], ["2", 1, "2.2.1"], ["3", 2, "3.3.1"], ["4", 1, "4.2.1"]]);
+    expect(topicsOf(course[2]!).map(({ id, number }) => `${id} ${number}`)).toEqual(expect.arrayContaining(["T2 3.1.2", "F1 3.2.1", "F6 3.2.6"]));
   });
 });
 
@@ -323,15 +420,15 @@ describe("explaining a program", () => {
     expect(about("for (")!.title).toBe("for...of");
     expect(about("> 17")!.title).toBe(">");
     expect(about(".log", 1)!.title).toBe("console.log");
-    expect(about("[18")!.title).toBe("[ ] makes a list");
-    expect(explainAt("a[0];", 1)!.title).toBe("[ ] reaches into a list");
+    expect(about("[18")!.title).toBe("[ ] creates a list");
+    expect(explainAt("a[0];", 1)!.title).toBe("[ ] gets a value by position");
     expect(explainAt("for (let i = 0; i < 3; i++) {}", 14)!.topic).toBe("Q4");
     expect(about("\n\nfor")).toBeUndefined();
   });
 
   it("says where the program's own names come from, without giving away the result", () => {
-    expect(about("warm")!.what).toBe("`warm` is a name this program made up, for a variable. It is made on line 2 and starts as `0`. It changes on line 6.");
-    expect(about("temperature >")!.what).toContain("it holds the next value of `temperatures`");
+    expect(about("warm")!.what).toBe("`warm` is a name that the programmer chose for a variable. It's created on line 2 and starts as `0`. It changes on line 6.");
+    expect(about("temperature >")!.what).toContain("it's the next value of `temperatures`");
     expect(explainAt("const q = [1];\nq.push(2);\nq[0] = 3;", 6)!.what).toContain("It changes on line 2 and 3.");
   });
 
@@ -341,8 +438,9 @@ describe("explaining a program", () => {
       ...[...lesson.examples, ...lesson.use, ...lesson.test.flat(), ...lesson.more.examples, ...lesson.more.practice]
         .flatMap((item) => (item.kind === "choice" ? [] : item.kind === "write" ? [item.code, item.solution] : [item.code])),
     ]);
+    const explained = Object.values(lessons).flatMap(({ explain }) => explain.flatMap((block) => (block.kind === "code" ? [block.code] : [])));
     for (const source of all) {
-      for (const { 0: token, index } of source.matchAll(/\w+|[^\s\w]/g)) expect(explainAt(source, index), `${token} in ${source}`).toBeDefined();
+      for (const { 0: token, index } of source.matchAll(/\w+|[^\s\w]/g)) expect(explainAt(source, index, explained), `${token} in ${source}`).toBeDefined();
     }
     expect(explainAll(code).map(({ title }) => title)).toEqual(expect.arrayContaining(["const", "temperatures", "for...of", "if", "warm"]));
   });

@@ -7,7 +7,7 @@ export type Plain = string | number | boolean | null | Plain[] | { [key: string]
 export type Block =
   | { kind: "text"; text: string }
   /** A program to run. `then` appears once the learner has run it, so that no text gives its result away before. */
-  | { kind: "code"; code: string; then?: Block[] }
+  | { kind: "code"; code: string; then?: Block[]; /** For a program that starts out broken: what it could look like once repaired. */ repaired?: string }
   /** A list, to be drawn as boxes with their positions. */
   | { kind: "list"; name: string; items: Plain[] };
 
@@ -112,4 +112,30 @@ export interface Lesson {
   test: Task[][];
   /** Extra help, for when the learner asks. */
   more: { examples: PredictTask[]; practice: WriteTask[]; links: { title: string; url: string }[] };
+}
+
+/** A check on a game, with what the player and the computer choose in each round. So it never depends on chance. */
+export interface ProjectCheck extends ProgramCheck {
+  rounds: [player: string, computer: string][];
+}
+
+/** One step of a game. It goes on with the learner's own program from the step before. */
+export interface ProjectStep extends Omit<WriteTask, "kind" | "code" | "checks"> {
+  checks: ProjectCheck[];
+}
+
+/** A milestone: a small game, built step by step as one program, and then played. */
+export interface Project {
+  /** The milestone's id in the course. */
+  id: string;
+  title: string;
+  goal: string;
+  explain: Block[];
+  /** The program the first step starts from. */
+  code: string;
+  /** What is chosen when a program in `explain` runs. */
+  sample: ProjectCheck["rounds"];
+  /** What the game itself gives the program to use. */
+  names: Record<string, GlossaryEntry>;
+  steps: ProjectStep[];
 }

@@ -1,6 +1,6 @@
 import { gameSources } from "@jacquard-engine/games/sources";
 import { describe, expect, it } from "vitest";
-import { explainError } from "./lessons/errors";
+import { explainError, redLine } from "./lessons/errors";
 import { findName, shapeBefore, type CodeFile } from "./names";
 
 const one = (source: string): CodeFile[] => [{ path: "a.ts", source }];
@@ -62,9 +62,15 @@ describe("what stands before a dot", () => {
 describe("errors in plain words", () => {
   it("says which part has no value", () => {
     const error = "Cannot read properties of undefined (reading 'length')";
-    expect(explainError(error, "  if (words[i].length > 4) {")).toContain("`words` exists, but it has no value at that position");
+    expect(explainError(error, "  if (words[i].length > 4) {")).toContain("`words` exists, but it doesn't have a value at that position");
     expect(explainError(error, "a[i].length > b[i].length")).toContain("Something on this line");
     expect(explainError("total is not defined")).toContain("no variable named `total`");
+    const constant = "Assignment to constant variable.";
+    expect(explainError(constant, "if (player = computer) {")).toContain("use `===`");
+    expect(explainError(constant, "while (a = 3) {")).toContain("use `===`");
+    for (const line of ["count = count + 1;", "if (a === b) a = 2;".slice(12), "for (const x of y) { n = x; }"]) expect(explainError(constant, line)).toContain("`let`");
     expect(explainError("something else")).toBeUndefined();
+    expect(redLine("Unterminated string constant")).toContain("the closing quote is missing");
+    expect(explainError('Unexpected token, expected ")"')).toBe("A `)` is missing here.");
   });
 });

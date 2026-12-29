@@ -530,7 +530,7 @@ async function checksWhileTyping() {
   await status("playTurn", "Cleared");
   await tick("playTurn").waitFor(); // even though the whole text was replaced
   await underline.hover();
-  await page.locator(".cm-tooltip-lint").getByText("The code can't be read here").waitFor();
+  await page.locator(".cm-tooltip-lint").getByText("JavaScript can't read the code here").waitFor();
   await shot("syntax");
   await openFile("board.ts");
   assert.equal(await underline.count(), 0);
@@ -669,10 +669,171 @@ async function worksInAHostPage() {
   assert.deepEqual(problems, []);
 }
 
+/** Goes through the explanations of First steps, doing what they ask. */
+/** The first milestone: its four steps with the learner's own program, playing it, and the next book that opens. */
+async function buildsAGame() {
+  const { page, errors, shot } = await open();
+  await page.setViewportSize({ width: 1280, height: 1600 }); // the editor only draws lines in view, and `write` reads them
+  await page.goto("http://localhost:4173/#lesson/E1");
+  await page.getByRole("button", { name: /rock-paper-scissors/ }).click();
+  assert.match(page.url(), /#lesson\/rock-paper-scissors$/);
+  const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
+  const write = async (part, edit) => {
+    const editor = part.locator(".cm-content").last();
+    const code = (await part.locator(".cm-line").allInnerTexts()).map((line) => line.replace(/\n$/, "")).join("\n");
+    await editor.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(edit(code));
+    await page.keyboard.press("Control+Enter");
+  };
+  const put = (rules) => (code) => code.replace("\nshowRound", `\n${rules}\n\nshowRound`);
+
+  const explain = step("Explain");
+  await explain.locator(".cm-content").click();
+  await page.keyboard.press("Control+Enter");
+  await explain.locator(".jq-out pre", { hasText: "rock" }).waitFor();
+  assert.equal(await explain.locator(".jq-out pre").innerText(), "rock\nscissors");
+  await explain.locator(".cm-line", { hasText: "playerChooses" }).getByText("playerChooses").click({ button: "right" });
+  await page.getByText("waits until you press a button").first().waitFor();
+  await page.keyboard.press("Escape");
+
+  await step("Step 2").getByText("This step continues with your program from step 1.").waitFor();
+  await write(step("Step 1"), put('if (player === computer) {\n  result = "nobody";\n}'));
+  await step("Step 1").getByText("Not yet.").waitFor();
+  await write(step("Step 1"), (code) => code.replace("nobody", "draw"));
+  await step("Step 1").getByText("Right.").waitFor();
+  await write(step("Step 2"), put('// mine\nif (player === "rock" && computer === "scissors" || player === "paper" && computer === "rock" || player === "scissors" && computer === "paper") {\n  result = "you win";\n} else if (player !== computer) {\n  result = "computer wins";\n}'));
+  await step("Step 2").getByText("Right.").waitFor();
+  await step("Step 3").getByText("// mine").waitFor(); // it goes on with the learner's own program
+  await write(step("Step 3"), put('if (result === "you win") {\n  playerPoints = playerPoints + 1;\n}\nif (result === "computer wins") {\n  computerPoints = computerPoints + 1;\n}'));
+  await step("Step 3").getByText("Right.").waitFor();
+  await shot("game-step");
+
+  // Work and place survive a reload.
+  await page.getByText("Saved in this browser").waitFor();
+  await page.reload();
+  await step("Step 4").getByText("// mine").waitFor();
+  await page.getByText("Complete Rock, paper, scissors to continue.").first().waitFor();
+  assert.equal(await page.locator(".jq-table").count(), 0);
+  await write(step("Step 4"), (code) => code.replace("// Each choice", "while (playerPoints < 3 && computerPoints < 3) {\n// Each choice") + "\n}");
+  await step("Step 4").getByText("Right.").waitFor();
+
+  const table = page.locator(".jq-table");
+  await table.locator("wa-button").click();
+  let rounds = 0;
+  while (!(await table.getByText("The game is over.").count())) {
+    assert.ok(++rounds < 500, "a game ends");
+    const rock = table.getByRole("button", { name: "rock" });
+    if (await rock.isEnabled()) await rock.click();
+    else await page.waitForTimeout(20);
+    if (rounds === 2) await shot("game-play");
+  }
+  assert.match(await table.locator(".jq-table-score").innerText(), /You 3 : [0-2] Computer|You [0-2] : 3 Computer/);
+  await shot("game-over");
+
+  // An endless loop doesn't hang the page.
+  await write(step("Step 4"), (code) => code.replace("while (", "while (true) {}\nwhile ("));
+  await table.locator("wa-button").click();
+  await table.getByText("It took too long").waitFor();
+
+  // It stays completed, and Book 2 is open.
+  await page.getByText("Book 2.0: Intro to data is now open.").waitFor();
+  await page.getByRole("button", { name: "Continue to Text" }).click();
+  await page.getByRole("heading", { name: "Text", exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function teachesFirstSteps() {
+  const { page, errors, shot } = await open();
+  await page.goto("http://localhost:4173/#lesson/E1");
+  const cell = (i) => page.locator(".jq-cell-code").nth(i);
+  const says = (i, text) => cell(i).locator(".jq-out").getByText(text).first().waitFor();
+  const click = (i, line) => cell(i).locator(".cm-line").nth(line).click();
+  const run = () => page.keyboard.press("Control+Enter");
+
+  await click(0, 0);
+  await page.keyboard.press("Shift+Enter");
+  await says(0, "Hello!");
+  assert.equal(await cell(0).getAttribute("data-selected"), null, "Shift+Enter goes on");
+  await click(1, 1);
+  await page.keyboard.press("Control+/");
+  await cell(1).getByText('// console.log("two");').waitFor();
+  await run();
+  await says(1, "three");
+  assert.equal(await cell(1).locator(".jq-out pre").innerText(), "one\nthree");
+  await page.getByText("a note for people").waitFor();
+
+  // Pressing on while a program runs: the runs wait their turn.
+  await page.goto("about:blank");
+  await page.goto("http://localhost:4173/#lesson/E1");
+  await click(2, 0);
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Enter");
+  for (const i of [2, 3, 4]) await cell(i).locator(".jq-out pre").first().waitFor();
+  assert.equal(await page.getByText("Next: Book 2.0: Intro to data. Complete Rock, paper, scissors to continue.").count(), 1);
+
+  // One book at a time: going to another one changes the list and closes the old tabs.
+  await page.goto("http://localhost:4173/#unlock/E1");
+  await page.getByRole("button", { name: /mistakes-and-errors/ }).first().click();
+  assert.equal(await page.locator(".jq-file-tab").count(), 2);
+  await page.getByRole("button", { name: "Book 2.0: Intro to data" }).click();
+  await page.getByRole("heading", { name: "Text", exact: true }).waitFor();
+  assert.equal(await page.locator(".jq-file-tab").count(), 1);
+  await page.getByRole("button", { name: "Book 1.0: First steps" }).click();
+  await page.getByRole("heading", { name: "The editor", exact: true }).waitFor();
+
+  // Broken programs have their red line from the start. It says what is wrong, and goes when the program is repaired.
+  await page.goto("about:blank");
+  await page.goto("http://localhost:4173/#lesson/E2");
+  const red = (i) => cell(i).locator(".cm-lintRange-error");
+  await red(0).waitFor();
+  await red(0).hover();
+  await page.locator(".cm-tooltip-lint").getByText("the closing quote is missing").waitFor();
+  await shot("red-line");
+  await page.mouse.move(5, 500);
+  await click(0, 0);
+  await page.keyboard.press("End");
+  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type('"');
+  await red(0).waitFor({ state: "hidden" });
+  await run();
+  await says(0, "Hello");
+  await page.getByText("Quotes and brackets come in pairs").waitFor();
+
+  await red(1).waitFor();
+  await click(1, 2);
+  await page.keyboard.type("}");
+  await red(1).waitFor({ state: "hidden" });
+  await run();
+  await says(1, "done");
+
+  assert.equal(await red(2).count(), 0, "nothing to see before it runs");
+  await click(2, 0);
+  await run();
+  await says(2, "Line 3: Total is not defined");
+  await says(2, "There's no variable named");
+  await red(2).waitFor();
+  assert.equal(await page.getByText("Capitals matter").count(), 0);
+
+  await click(3, 0);
+  await run();
+  await says(3, "8");
+  await page.getByText("not what you meant").waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 /** Goes through the lists lesson as a learner might, in the notebook. */
 async function teachesLists() {
   const { page, errors, shot } = await open();
+  // Locked until the first game is completed. It still shows its title, and what opens it.
   await page.goto("http://localhost:4173/#lesson/D2");
+  await page.getByRole("heading", { name: "Lists" }).waitFor();
+  assert.equal(await page.getByText("Complete Rock, paper, scissors to continue.").count(), 3); // in the page, above the files, and at the next book
+  assert.equal(await page.locator(".jq-cell-code").count(), 0);
+  assert.ok(await page.locator(".jq-file", { hasText: /2\.1\.2\s*lists\.ts/ }).isDisabled());
+  await shot("locked");
+  await page.goto("http://localhost:4173/#unlock/D2");
   const task = (title) => page.locator("section", { has: page.locator("h3", { hasText: new RegExp(`^${title.replace("?", "\\?")}(\\s*Cleared)?$`) }) }).last();
   const says = (box, text) => box.getByText(text).first().waitFor();
   const tool = (name) => page.getByRole("toolbar").getByRole("button", { name, exact: true }).click();
@@ -687,7 +848,7 @@ async function teachesLists() {
   const queue = task("Changing a list");
   await queue.getByLabel("What does Changing a list print?").click();
   await tool("Run");
-  await says(queue, "First type what you think it prints.");
+  await says(queue, "Type what you think it prints first.");
   await page.keyboard.insertText("dev, ben, cleo");
   await page.keyboard.press("Control+Enter");
   await says(queue, "Right.");
@@ -713,6 +874,14 @@ async function teachesLists() {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Start again" }).click();
 
+  // The next program uses a variable from the one above, which doesn't have to run first.
+  const second = page.locator(".jq-cell-code").nth(1);
+  await second.locator(".cm-content").click();
+  await page.keyboard.press("Control+Enter");
+  await second.locator(".jq-out pre").getByText("7", { exact: true }).waitFor();
+  await second.getByText("scores", { exact: true }).click({ modifiers: ["Control"] });
+  await page.locator(".jq-cell-code[data-selected] .cm-line", { hasText: "const scores" }).waitFor();
+
   // A wrong guess gives nothing away. The learner guesses again, or runs the program, and only then reads why.
   const positions = task("Positions");
   const guess = positions.locator("textarea");
@@ -727,10 +896,10 @@ async function teachesLists() {
 
   // The explanation says what a program does after it has run, not before.
   const first = page.locator(".jq-cell-code").first();
-  assert.equal(await page.getByText("which is how many values it holds").count(), 0);
+  assert.equal(await page.getByText("which is the number of values in it").count(), 0);
   await first.locator(".cm-content").click();
   await page.keyboard.press("Control+Enter");
-  await page.getByText("which is how many values it holds").waitFor();
+  await page.getByText("which is the number of values in it").waitFor();
 
   // One Run shows what it prints, and checks it.
   const total = task("Add them up");
@@ -747,7 +916,7 @@ async function teachesLists() {
   await write(total, "const prices = [4, 10, 6];\nlet total = 0;\nprices[9].x;");
   await tool("Run");
   await says(total, "Line 3: Cannot read properties of undefined");
-  await says(total, "exists, but it has no value at that position"); // and the same in plain words
+  await says(total, "exists, but it doesn't have a value at that position"); // and the same in plain words
   await total.locator(".cm-lintRange-error").waitFor();
 
   // Words and signs explain themselves.
@@ -761,7 +930,7 @@ async function teachesLists() {
   await card.getByText("It changes on line 3.").waitFor();
   await page.keyboard.press("Escape");
   await tool("Guide");
-  await card.getByRole("button", { name: "[ ] makes a list" }).click();
+  await card.getByRole("button", { name: "[ ] creates a list" }).click();
   await card.getByText("JavaScript calls it an").waitFor();
   await page.keyboard.press("Escape");
   await shot("notebook");
@@ -770,7 +939,7 @@ async function teachesLists() {
   await total.locator(".cm-content").click();
   await page.keyboard.press("Shift+Enter");
   await says(total, "Right.");
-  await page.locator(".jq-cell-text[data-selected]").getByText("Use a loop to fill").waitFor();
+  await page.locator(".jq-cell-text[data-selected]").getByText("a score of 50 or more is a pass").waitFor();
   await page.keyboard.press("Shift+Enter"); // from the text on to its program
   await page.locator(".jq-cell-code[data-selected]").getByText("const passed").waitFor();
   await page.keyboard.press("Control+S");
@@ -780,7 +949,7 @@ async function teachesLists() {
   await page.reload(); // at once: the last edit must survive this too
   await page.getByText("// my last words").waitFor();
   await page.getByRole("button", { name: "Expand all" }).click();
-  await page.getByText("which is how many values it holds").waitFor(); // seen before, so still there
+  await page.getByText("which is the number of values in it").waitFor(); // seen before, so still there
   await page.getByRole("button", { name: "Expand all" }).click();
   await total.getByText("total + price").waitFor();
   await total.locator(".cm-content").click();
@@ -828,7 +997,7 @@ async function teachesLists() {
     let [item] = versions;
     if (item.kind === "choice") {
       await box.locator(".jq-option").nth(item.options.findIndex(({ best }) => !best)).click();
-      await says(box, "Not the best choice.");
+      await says(box, "That's not the best choice.");
       await box.getByRole("button", { name: "Try another one" }).click();
       item = versions[1];
       await box.locator(".jq-option").nth(item.options.findIndex(({ best }) => best)).click();
@@ -841,9 +1010,14 @@ async function teachesLists() {
     }
     await says(box, "Right.");
   }
-  await page.getByText("Lists is completed.").waitFor();
+  await page.getByText("Lists is complete!").waitFor();
   assert.match(await page.locator(".jq-file[aria-current]").innerText(), /\d\d%/);
-  assert.match(await page.locator(".jq-folder").innerText(), /1.1 Intro to data\s*\d+%/);
+  assert.match(await page.locator(".jq-book").innerText(), /Book 2.0: Intro to data\s*\d+%/);
+  assert.equal((await page.locator(".jq-crumbs").innerText()).trim(), "Games / Book 2.0");
+  assert.deepEqual(await page.locator(".jq-folder span").allInnerTexts(), ["2.1 Intro to data", "2.2 Guess the word"]);
+  await page.getByRole("button", { name: /2\.1 Intro to data/ }).click();
+  await page.locator(".jq-file", { hasText: "2.1.2" }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: /2\.1 Intro to data/ }).click();
   await page.getByRole("button", { name: "lists.ts completed" }).waitFor();
 
   // On a phone, the files start out hidden.
@@ -875,7 +1049,7 @@ async function teachesLists() {
 
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesLists, worksInAHostPage]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, buildsAGame, teachesLists, worksInAHostPage]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

@@ -3,6 +3,7 @@ import { parse, type Pattern } from "acorn";
 import { transform } from "sucrase";
 import { compile } from "../compile";
 import program from "../generated/program";
+import { neededPrograms } from "./share";
 
 export interface Problem {
   message: string;
@@ -21,16 +22,17 @@ export interface ProgramResult {
 
 /**
  * Turns a learner's program into a script for the sandbox. `given` replaces what variables start with, so that a
- * program can be tried with other values. Line numbers stay the same.
+ * program can be tried with other values. `above` are programs whose variables it uses: they run first, without printing.
+ * Line numbers stay the same.
  */
-export function prepare(source: string, given: Record<string, Plain> = {}): { script: string } | { error: Problem } {
+export function prepare(source: string, given: Record<string, Plain> = {}, above: string[] = []): { script: string } | { error: Problem } {
   const compiled = compile(source);
   if ("error" in compiled) return { error: { message: compiled.error, ...(compiled.line && { line: compiled.line }) } };
 
   let { code } = transform(source, { transforms: ["typescript"], disableESTransforms: true });
   const { body } = parse(code, { ecmaVersion: "latest", sourceType: "module" });
   if (body.some(({ type }) => /^(Import|Export)/.test(type))) {
-    return { error: { message: "This program is one file on its own, so it can't use import or export." } };
+    return { error: { message: "These programs are a single file, so you can't use import or export here." } };
   }
   const names: string[] = [];
   const starts = new Map<string, { start: number; end: number }>();
@@ -45,14 +47,20 @@ export function prepare(source: string, given: Record<string, Plain> = {}): { sc
 
   const changes = Object.entries(given).map(([name, value]) => ({ name, value, at: starts.get(name) }));
   const missing = changes.find(({ at }) => !at);
-  if (missing) return { error: { message: `Keep the line that gives \`${missing.name}\` its first value. The checks change that value.` } };
+  if (missing) return { error: { message: `Keep the line that gives \`${missing.name}\` its first value. We change that value to check whether your code works for other values too.` } };
   for (const { value, at } of changes.sort((a, b) => b.at!.start - a.at!.start)) {
     const lines = code.slice(at!.start, at!.end).split("\n").length - 1;
     code = code.slice(0, at!.start) + JSON.stringify(value) + "\n".repeat(lines) + code.slice(at!.end);
   }
 
-  const before = program.split("\n").length;
-  return { script: `${program}\n__jqProgram(${before},function(){"use strict";${code}\nreturn {${[...new Set(names)].join(",")}};});` };
+  let start = "";
+  for (const other of neededPrograms(source, above)) {
+    if ("error" in compile(other)) return { error: { message: "This program needs one of the programs above, and that one has a syntax error. Fix that one first." } };
+    // Each in a function of its own, so that a name can be made again further down.
+    start += `${transform(other, { transforms: ["typescript"], disableESTransforms: true }).code}\nreturn (() => {`;
+  }
+  const before = program.split("\n").length + start.split("\n").length - 1;
+  return { script: `${program}\n__jqProgram(${before},function(__jqReady){"use strict";${start}__jqReady();${code}\nreturn {${[...new Set(names)].join(",")}};${"})();".repeat(start.split("\nreturn (() => {").length - 1)}});` };
 }
 
 function declared(pattern: Pattern): string[] {
@@ -69,16 +77,17 @@ function declared(pattern: Pattern): string[] {
 /** The result comes from a place where learner code runs, so it could be anything. */
 export function parseProgramResult(data: unknown): ProgramResult {
   const fail = (message: string): ProgramResult => ({ output: [], values: {}, error: { message } });
-  if (data === "timeout") return fail("It took too long. Is there an endless loop?");
+  if (data === "timeout") return fail("Your program took too long, so we stopped it. Is there a loop that never ends?");
   const { output, values, error } = (typeof data === "object" && data !== null ? data : {}) as Record<string, any>;
   if (typeof error === "string") return fail(error.slice(0, 300)); // the script itself could not start
-  if (!Array.isArray(output) || !output.every((line) => typeof line === "string")) return fail("The program could not run.");
+  if (!Array.isArray(output) || !output.every((line) => typeof line === "string")) return fail("We couldn't run your program.");
   const lines = output.slice(0, 201).map((line) => line.slice(0, 1000));
   if (error !== undefined) {
     const line = Number.isInteger(error?.line) && error.line > 0 ? { line: error.line as number } : {};
+    if (error?.above === true) return { output: [], values: {}, error: { message: `This program needs one of the programs above, and that one stops with an error: ${String(error.message).slice(0, 300)}` } };
     return { output: lines, values: {}, error: { message: String(error?.message).slice(0, 300), ...line } };
   }
-  if (!Array.isArray(values)) return fail("The program could not run.");
+  if (!Array.isArray(values)) return fail("We couldn't run your program.");
   const kept = values
     .filter((item) => typeof item?.[0] === "string" && typeof item[1]?.text === "string")
     .map(([name, { text, ...rest }]) => [name, { text: text.slice(0, 1000), ...("value" in rest && { value: rest.value }) }]);

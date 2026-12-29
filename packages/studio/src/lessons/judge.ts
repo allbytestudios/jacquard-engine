@@ -35,10 +35,10 @@ export function judgeProgram({ name, given, holds = {}, prints }: ProgramCheck, 
 function findProblem(holds: object, prints: string[] | undefined, { output, values, error }: ProgramResult): string | undefined {
   if (error) return error.message;
   for (const [name, expected] of Object.entries(holds)) {
-    if (!Object.hasOwn(values, name)) return `There is no variable called \`${name}\` outside the loops and blocks.`;
+    if (!Object.hasOwn(values, name)) return `There's no variable named \`${name}\`. If you created it inside \`{ }\`, it only exists there, so create it outside.`;
     if (!isSame(values[name]!.value, expected)) return `\`${name}\` is ${values[name]!.text}, but it should be ${describe(expected).text}.`;
   }
-  if (prints && !isSame(output, prints)) return output.length === 0 ? "It printed nothing." : "It printed something else.";
+  if (prints && !isSame(output, prints)) return output.length === 0 ? "It didn't print anything." : "It printed something different.";
   return undefined;
 }
 
@@ -56,13 +56,14 @@ export function judgeChange({ output, uses }: ChangeTask, result: ProgramResult,
     const other = without.get(use);
     return !other || (!other.error && isSame(other.output, result.output));
   });
-  const parts = uses.includes("loop") ? "an array (a list) and a loop" : "an array (a list)";
+  const array = uses.includes("list") ? ["an array (a list)"] : [];
+  const parts = [...array, ...(uses.includes("loop") ? ["a loop"] : [])].join(" and ");
   const used = { name: `it uses ${parts}`, passed: idle === undefined, given: [], expected: [], actual: [] };
   if (idle === undefined) return [prints, used];
   const reason = !without.get(idle)
-    ? `There is no ${idle === "loop" ? "loop" : "array"} in it.`
-    : { list: "It prints the same when the array is empty.", loop: "It prints the same without the loop.", "each value": "The loop doesn't work out the result from the values in the array." }[idle];
-  return [prints, { ...used, detail: `The program must include and use ${parts}. ${reason}` }];
+    ? `Right now, it doesn't have ${idle === "loop" ? "a loop" : "an array"}.`
+    : { list: "Right now, it prints the same thing even when the array is empty.", loop: "Right now, it prints the same thing without the loop.", "each value": "Right now, the loop doesn't use the values in the array to get the result." }[idle];
+  return [prints, { ...used, detail: `Your program needs to use ${parts}. ${reason}` }];
 }
 
 /** The values in a text, without what stands between and around them: lines, spaces, commas, quotes and brackets. */

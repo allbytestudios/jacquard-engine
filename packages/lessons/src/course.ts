@@ -1,82 +1,100 @@
-// The topics and their order. Only topics the owner has approved belong here: see docs/CURRICULUM.md, section 3.0.
+// The books, their chapters and lessons, in order, numbered like versions: book.chapter.lesson. Only topics the owner has approved belong here: see docs/CURRICULUM.md, 3.0.
 
 export interface Topic {
+  /** Progress is saved under it and addresses use it, so it never changes. */
   id: string;
   title: string;
+  /** Its book, its chapter and its place in there, such as "3.2.1". Only for showing: it changes when the course does. */
+  number: string;
 }
 
-/** Something to build with what was learnt. Completing it opens the groups that follow. */
-export interface Milestone {
-  id: string;
+export interface Chapter {
+  /** Its book and its place in there, such as "3.2". */
+  number: string;
   title: string;
-  /** It can be played. Until then it locks nothing. */
+  topics: Topic[];
+}
+
+/** A small game that uses what was learnt. It is the last chapter of its book, and completing it opens the next book. */
+export interface Milestone extends Topic {
+  /** The number of its chapter. */
+  chapter: string;
+  /** It can be played. It locks what follows either way. */
   ready?: true;
 }
 
-export interface Group {
+export interface Book {
+  /** "1" and up. */
   id: string;
+  /** Its number for showing, such as "3.0". */
+  number: string;
   title: string;
-  topics: Topic[];
-  /** What to build after this group. The lessons are optional, but the next group opens when these are completed. */
-  milestones?: Milestone[];
+  /** The chapters to practise with, without the milestone. */
+  chapters: Chapter[];
+  milestone: Milestone;
 }
 
-export const course: Group[] = [
-  {
-    id: "1.1",
-    title: "Intro to data",
-    topics: [
-      { id: "D1", title: "Text" },
-      { id: "D2", title: "Lists" },
-      { id: "D3", title: "Lists of lists" },
-      { id: "D4", title: "Objects" },
-      { id: "D5", title: "null and undefined" },
+type Entry = [id: string, title: string];
+
+function book(id: number, title: string, chapters: Record<string, Entry[]>, [game, name, ready]: [...Entry, ready?: true]): Book {
+  const last = `${id}.${Object.keys(chapters).length + 1}`;
+  return {
+    id: String(id), number: `${id}.0`, title,
+    chapters: Object.entries(chapters).map(([text, entries], i) => ({
+      number: `${id}.${i + 1}`, title: text,
+      topics: entries.map(([topic, about], j) => ({ id: topic, title: about, number: `${id}.${i + 1}.${j + 1}` })),
+    })),
+    milestone: { id: game, title: name, chapter: last, number: `${last}.1`, ...(ready && { ready }) },
+  };
+}
+
+export const course: Book[] = [
+  book(1, "First steps", {
+    "First steps": [
+      ["E1", "The editor"],
+      ["E2", "Mistakes and errors"],
+      ["Q1", "Values and variables"],
+      ["Q2", "Comparing and logic"],
+      ["Q3", "if, switch and ? :"],
+      ["Q4", "Loops"],
     ],
-  },
-  {
-    id: "1.2",
-    title: "Intro to types",
-    topics: [
-      { id: "T1", title: "Types of values, lists and objects" },
-      { id: "T2", title: "type and interface" },
-      { id: "T3", title: "Unions and enumerations" },
-      { id: "T4", title: "Optional values and narrowing" },
-      { id: "T5", title: "Read-only data" },
-      { id: "T6", title: "What types can't check" },
+  }, ["rock-paper-scissors", "Rock, paper, scissors", true]),
+  book(2, "Intro to data", {
+    "Intro to data": [
+      ["D1", "Text"],
+      ["D2", "Lists"],
+      ["D3", "Lists of lists"],
+      ["D4", "Objects"],
+      ["D5", "null and undefined"],
     ],
-  },
-  {
-    id: "1.3",
-    title: "Intro to functions",
-    topics: [
-      { id: "F1", title: "Inputs and results" },
-      { id: "F2", title: "Types for inputs and results" },
-      { id: "F3", title: "Schema design" },
-      { id: "F4", title: "Scope" },
-      { id: "F5", title: "What a test is" },
-      { id: "F6", title: "Test coverage" },
+  }, ["guess-the-word", "Guess the word"]),
+  book(3, "Types and functions", {
+    "Intro to types": [
+      ["T1", "Types of values, lists and objects"],
+      ["T2", "type and interface"],
+      ["T3", "Unions and enumerations"],
+      ["T4", "Optional values and narrowing"],
+      ["T5", "Read-only data"],
+      ["T6", "What types can't check"],
     ],
-  },
-  {
-    id: "1.4",
-    title: "Reading and debugging",
-    topics: [
-      { id: "R1", title: "Error messages" },
-      { id: "R2", title: "Finding a bug step by step" },
-      { id: "R3", title: "The debugger" },
-      { id: "R4", title: "Unfamiliar code" },
+    "Intro to functions": [
+      ["F1", "Inputs and results"],
+      ["F2", "Types for inputs and results"],
+      ["F3", "Schema design"],
+      ["F4", "Scope"],
+      ["F5", "What a test is"],
+      ["F6", "Test coverage"],
     ],
-    milestones: [
-      { id: "guess-the-number", title: "Guess the number" },
-      { id: "cinema-seats", title: "Cinema seats" },
+  }, ["guess-the-number", "Guess the number"]),
+  book(4, "Reading and debugging", {
+    "Reading and debugging": [
+      ["R1", "Error messages"],
+      ["R2", "Finding a bug step by step"],
+      ["R3", "The debugger"],
+      ["R4", "Unfamiliar code"],
     ],
-  },
+  }, ["battleship", "Battleship"]),
 ];
 
-/** What learners are expected to know before the course. Tests may use it, and point back to it. */
-export const before: Topic[] = [
-  { id: "Q1", title: "Values and variables" },
-  { id: "Q2", title: "Comparing and logic" },
-  { id: "Q3", title: "if, switch and ? :" },
-  { id: "Q4", title: "Loops" },
-];
+/** The lessons of a book, in order. */
+export const topicsOf = ({ chapters }: Pick<Book, "chapters">): Topic[] => chapters.flatMap(({ topics }) => topics);

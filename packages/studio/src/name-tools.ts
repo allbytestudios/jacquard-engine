@@ -5,7 +5,7 @@ import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type Vi
 import { glossary } from "@jacquard-engine/lessons";
 import { X } from "lucide";
 import { createPopup } from "./guide/popup";
-import { findName, shapeBefore, type CodeFile, type FoundName, type NamePlace } from "./names";
+import { findName, freeNames, shapeBefore, type CodeFile, type FoundName, type NamePlace } from "./names";
 import { button, element } from "./ui";
 
 export interface NameToolsOptions {
@@ -14,6 +14,10 @@ export interface NameToolsOptions {
   files(): CodeFile[];
   /** Shows a place in one of the files. */
   goTo(place: NamePlace): void;
+  /** Code that comes before this file, for programs that use names from the ones above. */
+  above?(): string;
+  /** How to get to a name that is made there. */
+  goAbove?(name: string): (() => void) | undefined;
 }
 
 const USE = Decoration.mark({ class: "jq-same-name" });
@@ -24,7 +28,13 @@ const LINK = Decoration.mark({ class: "jq-name-link" });
  * used, as Shift+F12 does anywhere. The name at the cursor lights up everywhere in the file. After a dot, it suggests
  * what the value has.
  */
-export function nameTools({ path, files, goTo }: NameToolsOptions): Extension {
+export function nameTools({ path, files, goTo, above, goAbove }: NameToolsOptions): Extension {
+  /** How to get to the name at this position, when it is made in a program above. */
+  const wayUp = (view: EditorView, at: number) => {
+    const word = view.state.wordAt(at);
+    const name = word && view.state.sliceDoc(word.from, word.to);
+    return name && freeNames(view.state.doc.toString()).includes(name) ? goAbove?.(name) : undefined;
+  };
   const plugin = ViewPlugin.fromClass(class {
     marks: DecorationSet = Decoration.none;
     link: NamePlace | undefined;
@@ -65,7 +75,11 @@ export function nameTools({ path, files, goTo }: NameToolsOptions): Extension {
     /** Goes to where a name is made, or from there to where it is used. False when there is no name. */
     follow(at: number, listUses = false): boolean {
       const found = findName(files(), path, at);
-      if (!found) return false;
+      if (!found) {
+        const go = wayUp(this.view, at);
+        go?.();
+        return go !== undefined;
+      }
       const { made } = found;
       if (listUses || (made.path === path && made.from <= at && at <= made.to)) this.list(found, at);
       else goTo(made);
@@ -107,7 +121,7 @@ export function nameTools({ path, files, goTo }: NameToolsOptions): Extension {
       mousedown(event, view) {
         if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false;
         const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
-        if (at === null || !findName(files(), path, at)) return false;
+        if (at === null || !(findName(files(), path, at) ?? wayUp(view, at))) return false;
         event.preventDefault();
         return true; // a click follows; the cursor stays where it is until then
       },
@@ -129,18 +143,18 @@ export function nameTools({ path, files, goTo }: NameToolsOptions): Extension {
   return [
     plugin,
     keymap.of([{ key: "F12", run: follow(false), shift: follow(true) }, { key: "Tab", run: acceptCompletion }]),
-    typescriptLanguage.data.of({ autocomplete: (context: CompletionContext) => suggest(context, path, files) }),
+    typescriptLanguage.data.of({ autocomplete: (context: CompletionContext) => suggest(context, path, files, above?.() ?? "") }),
   ];
 }
 
 /** What can follow a dot. For JavaScript's own things, only those that the glossary can explain. */
-const KNOWN = { list: ["length", "push", "forEach"], text: ["length"], console: ["log"] };
+const KNOWN = { list: ["length", "push", "includes", "forEach"], text: ["length", "includes", "slice", "toUpperCase", "toLowerCase"], console: ["log"] };
 
-function suggest(context: CompletionContext, path: string, files: () => CodeFile[]): CompletionResult | null {
+function suggest(context: CompletionContext, path: string, files: () => CodeFile[], above: string): CompletionResult | null {
   const typed = context.matchBefore(/\.[\w$]*/);
   if (!typed) return null;
-  const now = files().map((file) => (file.path === path ? { path, source: context.state.doc.toString() } : file));
-  const shape = shapeBefore(now, path, typed.from);
+  const now = files().map((file) => (file.path === path ? { path, source: above + context.state.doc.toString() } : file));
+  const shape = shapeBefore(now, path, above.length + typed.from);
   if (!shape) return null;
   const options: Completion[] = shape.kind === "object"
     ? shape.members.map(({ name, type }) => ({ label: name, type: "property", detail: type }))

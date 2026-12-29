@@ -4,14 +4,20 @@ import { setDiagnostics } from "@codemirror/lint";
 import { EditorState, Prec } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
+import type { GlossaryEntry } from "@jacquard-engine/lessons";
 import { basicSetup } from "codemirror";
 import { BookOpen, CircleQuestionMark, X } from "lucide";
 import { compile } from "../compile";
 import { createPopup, type Spot } from "../guide/popup";
 import { nameTools } from "../name-tools";
+import { placeOfName } from "../names";
 import { button, element } from "../ui";
 import { explainAll, explainAt, type Explained } from "./explain";
+import { redLine } from "./errors";
 import { rich } from "./rich";
+
+/** A program above, or code that comes with a game and isn't shown. */
+export type ProgramAbove = Pick<CodeBox, "code"> & Partial<Pick<CodeBox, "select">>;
 
 export interface CodeBoxOptions {
   code: string;
@@ -19,6 +25,10 @@ export interface CodeBoxOptions {
   label: string;
   /** Only for reading. "Explain this" works there too. */
   readOnly?: boolean;
+  /** The programs above whose variables this one can use, in order. */
+  above?(): ProgramAbove[];
+  /** Names that come with a game, with their explanations. */
+  names?: Record<string, GlossaryEntry>;
   /** Leaves out the buttons under the code, for a page that has its own. */
   bare?: boolean;
   /** The code was edited. */
@@ -41,6 +51,8 @@ export interface CodeBox {
   /** Lists everything used in the program. */
   guide(): void;
   focus(): void;
+  /** Selects a piece of the code and shows it. */
+  select(from: number, to: number): void;
   destroy(): void;
 }
 
@@ -53,11 +65,13 @@ const PAUSE_MS = 600;
  */
 export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): CodeBox {
   const { label, readOnly = false } = options;
+  const above = () => options.above?.() ?? [];
+  const explain = (code: string, at: number) => explainAt(code, at, above().map((box) => box.code), options.names);
   const popup = createPopup(() => view.focus());
   const holder = element("div", "jq-box-code");
   const tools = element("div", "jq-box-tools",
-    button({ icon: CircleQuestionMark, label: "What's this?", hint: "Explain what the cursor is on (F1, or right-click it)", onClick: explainCursor }),
-    button({ icon: BookOpen, label: "Guide", hint: "Everything used in this program, explained", onClick: showGuide }));
+    button({ icon: CircleQuestionMark, label: "What's this?", hint: "Explain the word at your cursor (F1, or right-click a word)", onClick: explainCursor }),
+    button({ icon: BookOpen, label: "Guide", hint: "Everything in this program, explained", onClick: showGuide }));
   const node = element("div", "jq-box wa-dark", holder, ...(options.bare ? [] : [tools]), popup.node);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -72,7 +86,7 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
   const check = () => {
     const result = compile(view.state.doc.toString());
     showProblem("error" in result
-      ? { ...(result.line && { line: result.line }), message: `The code can't be read here: ${result.error}. The mistake may also be just before this.` }
+      ? { ...(result.line && { line: result.line }), message: redLine(result.error) }
       : undefined);
   };
 
@@ -88,9 +102,14 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
         nameTools({
           path: "program.ts",
           files: () => [{ path: "program.ts", source: view.state.doc.toString() }],
-          goTo({ from, to }) {
-            view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
-            view.focus();
+          goTo: ({ from, to }) => select(from, to),
+          above: () => above().map((box) => `${box.code}\n`).join(""),
+          goAbove(name) {
+            for (const box of above().reverse()) {
+              const place = placeOfName(box.code, name);
+              if (place) return box.select && (() => box.select!(place.from, place.to));
+            }
+            return undefined;
           },
         }),
         readOnly
@@ -119,7 +138,7 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
             const at = gap && event.clientX < gap.left && near > 0 ? near - 1 : near;
             // On selected text, the browser's own menu opens, for copying and pasting.
             if (main.from <= at && at < main.to) return false;
-            const found = explainAt(view.state.doc.toString(), at);
+            const found = explain(view.state.doc.toString(), at);
             if (!found) return false;
             show(found);
             return true;
@@ -128,6 +147,11 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
       ],
     }),
   });
+
+  function select(from: number, to: number): void {
+    view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+    view.focus();
+  }
 
   function spot(at: number): Spot {
     const box = holder.getBoundingClientRect();
@@ -138,11 +162,11 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
   function explainCursor(): void {
     const { head } = view.state.selection.main;
     const code = view.state.doc.toString();
-    const found = explainAt(code, head) ?? (head > 0 ? explainAt(code, head - 1) : undefined);
+    const found = explain(code, head) ?? (head > 0 ? explain(code, head - 1) : undefined);
     if (found) return show(found);
     popup.node.setAttribute("aria-label", "Nothing to explain here");
     popup.node.replaceChildren(header("What's this?"),
-      element("p", "", "Click a word or sign in the code first, then press this button or F1. Or right-click it."));
+      element("p", "", "Click a word or symbol in the code first, then press this button or F1. You can also just right-click it."));
     popup.showAt(spot(head));
   }
 
@@ -168,18 +192,19 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
 
   function showGuide(): void {
     const list = element("ul", "jq-box-list");
-    for (const item of explainAll(view.state.doc.toString())) {
+    for (const item of explainAll(view.state.doc.toString(), above().map((box) => box.code), options.names)) {
       const link = element("button", "jq-link", item.title);
       link.type = "button";
       link.addEventListener("click", () => show(item, true));
       list.append(element("li", "", link));
     }
     popup.node.setAttribute("aria-label", "Everything in this program");
-    popup.node.replaceChildren(header("In this program"), list.childElementCount > 0 ? list : element("p", "", "There is no code yet."));
+    popup.node.replaceChildren(header("In this program"), list.childElementCount > 0 ? list : element("p", "", "There's no code here yet."));
     popup.showAt((options.bare ? holder : tools).getBoundingClientRect());
   }
 
   parent.append(node);
+  if (!readOnly) check(); // a program can start out broken, for the learner to repair
   return {
     node,
     get code() {
@@ -192,6 +217,7 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
     explain: explainCursor,
     guide: showGuide,
     focus: () => view.focus(),
+    select,
     destroy() {
       clearTimeout(timer);
       popup.destroy();

@@ -1,8 +1,13 @@
 // A page for trying a lesson while writing it. See docs/LESSONS.md.
-import { Device, LessonProgress, lessons, mountNotebook, type StepName } from "@jacquard-engine/studio";
+import { course, Device, LessonProgress, lessons, mountNotebook, projects, type StepName } from "@jacquard-engine/studio";
+
+export async function unlockAll(): Promise<void> {
+  const progress = await LessonProgress.open((await Device.open()).progress());
+  for (const { milestone } of course) progress.completeMilestone(milestone.id);
+}
 
 export async function mountLesson(page: HTMLElement, id: string, step?: string): Promise<{ destroy(): void }> {
-  if (!lessons[id]) {
+  if (!lessons[id] && !projects[id]) {
     page.textContent = `There is no lesson called ${id}.`;
     return { destroy: () => page.replaceChildren() };
   }

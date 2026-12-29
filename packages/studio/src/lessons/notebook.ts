@@ -1,10 +1,11 @@
-import { before, course, lessons, type Lesson, type Topic } from "@jacquard-engine/lessons";
+import { course, lessons, projects, topicsOf, type Book, type Lesson, type Project, type Topic } from "@jacquard-engine/lessons";
 import {
-  BookOpen, ChevronDown, ChevronsDownUp, ChevronsUpDown, CircleCheck, CircleQuestionMark, FileCode, FolderOpen, Lightbulb, Lock, PanelLeft, Play, RotateCcw, Save, Square, X,
+  BookOpen, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, CircleQuestionMark, FileCode, Folder, FolderOpen, Gamepad2, Lightbulb, Lock, PanelLeft, Play, RotateCcw, Save, Square, X,
 } from "lucide";
 import { button, clearedSign, element, icon } from "../ui";
-import { addBlocks, addTask, type Cell, type CellHost } from "./cells";
-import type { LessonProgress, StepName } from "./progress";
+import { addBlocks, addStep, addTask, addText, type Cell, type CellHost } from "./cells";
+import { mountTable, type Table } from "./play";
+import { explainIds, type LessonProgress, type StepName } from "./progress";
 
 export interface NotebookOptions {
   /** Whose progress and programs to show and keep. */
@@ -23,9 +24,12 @@ export interface Notebook {
   destroy(): void;
 }
 
-/** A lesson in its own tab. */
+/** What a tab shows: a lesson, or the milestone of a book. */
+type Material = Lesson | Project;
+
+/** A lesson or milestone in its own tab. */
 interface Page {
-  lesson: Lesson;
+  lesson: Material;
   node: HTMLElement;
   cells: Map<HTMLElement, Cell>;
   selected?: Cell | undefined;
@@ -45,6 +49,15 @@ const FOLD_KEY = "jacquard:fold-cleared";
 /** How long after the last key press programs are saved. */
 const PAUSE_MS = 500;
 
+/** What a page holds under its title. */
+interface Contents {
+  /** Where the steps of a lesson are. */
+  places: Partial<Record<StepName, HTMLElement>>;
+  /** The part to open it at: the first that isn't done. */
+  next(): HTMLElement;
+  tables: Table[];
+}
+
 /** A part of a lesson under a heading. */
 interface Section {
   node: HTMLElement;
@@ -57,22 +70,25 @@ interface Section {
 }
 
 /** A topic as a file name: "Lists of lists" is lists-of-lists.ts. */
-export const fileName = ({ title }: Topic) => `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.ts`;
+export const fileName = ({ title }: Pick<Topic, "title">) => `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|(-and)?-$/g, "")}.ts`;
 
-const allTopics = course.flatMap(({ topics }) => topics);
-const topicOf = (id: string) => [...before, ...allTopics].find((topic) => topic.id === id);
-const groupOf = (id: string) => course.find(({ topics }) => topics.some((topic) => topic.id === id))!;
+const allTopics = course.flatMap(topicsOf);
+const materialOf = (id: string): Material | undefined => lessons[id] ?? projects[id];
+const topicOf = (id: string) => allTopics.find((topic) => topic.id === id);
+const bookOf = (id: string) => course.find((book) => [...topicsOf(book), book.milestone].some((topic) => topic.id === id))!;
 
 /**
- * Lessons as notebooks, like Jupyter: breadcrumbs and a toolbar on top, the group's topics as files on the left, and an
- * open lesson in each tab, made of cells under headings that fold. Unlike in Jupyter, each program stands on its own:
- * cells don't share variables. It fills `parent`, which needs a height.
+ * Lessons as notebooks, like Jupyter: breadcrumbs and a toolbar on top, the chapters of one book as folders on the left, and an
+ * open lesson in each tab, made of cells under headings that fold. Programs in the explanation can use variables from the
+ * ones above (`share.ts`); every other program stands on its own. It fills `parent`, which needs a height.
  */
 export function mountNotebook(parent: HTMLElement, lessonId: string, { progress, home, step, onShow }: NotebookOptions): Notebook {
   const pages = new Map<string, Page>();
-  const unsaved = new Map<string, { lesson: Lesson; id: string; code: string | undefined }>();
+  const unsaved = new Map<string, { lesson: Material; id: string; code: string | undefined }>();
   let current!: Page;
   let running: AbortController | undefined;
+  /** How often Shift+Enter was pressed while a program was running. Those runs follow, as in Jupyter. */
+  let waiting = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const frames = element("div");
@@ -80,8 +96,10 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
   status.setAttribute("role", "status");
   const crumbs = element("nav", "jq-crumbs");
   crumbs.setAttribute("aria-label", "Breadcrumbs");
-  const folder = element("p", "jq-folder");
   const files = element("ul", "jq-files");
+  const closedFolders = new Set<string>();
+  const shelf = element("div", "jq-shelf");
+  const bookTitle = element("h2", "jq-book");
   const tabs = element("div", "jq-notebook-tabs");
   const main = element("main");
 
@@ -111,7 +129,10 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
 
   /** Runs a cell. Text has nothing to run, so there it goes on to the next cell, as in Jupyter. */
   async function run(cell = current.selected, goOn = false): Promise<void> {
-    if (running) return;
+    if (running) {
+      if (goOn) waiting++;
+      return;
+    }
     const page = current;
     let done = true;
     if (cell?.run) {
@@ -126,7 +147,12 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
         showTools();
       }
     }
-    if (page === current && done && (goOn || !cell?.run)) selectNext(cell);
+    if (page !== current || !done) return void (waiting = 0);
+    if (goOn || !cell?.run) selectNext(cell);
+    if (waiting > 0) {
+      waiting--;
+      void run(current.selected, true);
+    }
   }
 
   /** Someone started on this cell, so what is cleared above it can fold. */
@@ -147,15 +173,15 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
   }
 
   const tools = {
-    save: button({ icon: Save, label: "Save", hint: "Save (Ctrl+S). It also saves by itself", iconOnly: true, onClick: save }),
-    run: button({ icon: Play, label: "Run", hint: "Run the selected cell (Ctrl+Enter), or run it and go on (Shift+Enter)", iconOnly: true, onClick: () => void run() }),
+    save: button({ icon: Save, label: "Save", hint: "Save (Ctrl+S). Your work is also saved automatically", iconOnly: true, onClick: save }),
+    run: button({ icon: Play, label: "Run", hint: "Run the selected cell (Ctrl+Enter), or run it and move on (Shift+Enter)", iconOnly: true, onClick: () => void run() }),
     stop: button({ icon: Square, label: "Stop", hint: "Stop the running program", iconOnly: true, onClick: () => running?.abort() }),
-    reset: button({ icon: RotateCcw, label: "Start again", hint: "Go back to the original program in this cell", iconOnly: true, onClick: () => current.selected?.reset?.() }),
+    reset: button({ icon: RotateCcw, label: "Start again", hint: "Bring back the original program in this cell", iconOnly: true, onClick: () => current.selected?.reset?.() }),
     hint: button({ icon: Lightbulb, label: "Hint", onClick: () => current.selected?.hint?.() }),
     foldAll: button({ icon: ChevronsDownUp, label: "Collapse all", hint: "Collapse all sections", iconOnly: true, onClick: () => current.foldAll(false) }),
     openAll: button({ icon: ChevronsUpDown, label: "Expand all", hint: "Expand all sections", iconOnly: true, onClick: () => current.foldAll(true) }),
-    explain: button({ icon: CircleQuestionMark, label: "What's this?", hint: "Explain what the cursor is on (F1, or right-click it)", onClick: () => current.selected?.box?.explain() }),
-    guide: button({ icon: BookOpen, label: "Guide", hint: "Everything used in this program, explained", onClick: () => current.selected?.box?.guide() }),
+    explain: button({ icon: CircleQuestionMark, label: "What's this?", hint: "Explain the word at your cursor (F1, or right-click a word)", onClick: () => current.selected?.box?.explain() }),
+    guide: button({ icon: BookOpen, label: "Guide", hint: "Everything in this program, explained", onClick: () => current.selected?.box?.guide() }),
   };
 
   const autoFold = element("input");
@@ -169,18 +195,18 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
     }
   });
   const autoFoldLabel = element("label", "jq-auto-fold", autoFold, "Auto-hide cleared");
-  autoFoldLabel.title = "Fold a cleared section when you start on the next one";
+  autoFoldLabel.title = "Fold cleared sections when you move on to the next one";
 
   /** A lesson that isn't open yet shows what it is about, and what opens it. */
-  function createLockedPage(lesson: Lesson, milestone: string): Page {
+  function createLockedPage(lesson: Material, milestone: string): Page {
     const node = element("div", "jq-scroller", element("div", "jq-page",
       element("h1", "", lesson.title), element("p", "", lesson.goal),
-      element("p", "", icon(Lock), ` This opens when you complete ${milestone}.`)));
+      element("p", "", icon(Lock), ` Complete ${milestone} to continue.`)));
     return { lesson, node, cells: new Map(), update() {}, foldBefore() {}, foldAll() {}, goTo() {}, destroy: () => node.remove() };
   }
 
-  function createPage(lesson: Lesson): Page {
-    const milestone = progress.lockedBy(groupOf(lesson.id).id);
+  function createPage(lesson: Material): Page {
+    const milestone = progress.lockedBy(bookOf(lesson.id).id);
     if (milestone) return createLockedPage(lesson, milestone.title);
     const cells: Page["cells"] = new Map();
     let runs = 0;
@@ -223,14 +249,20 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
 
     /** The lesson is completed: the next one opens in a tab behind this one, so that nobody is pulled away from reading. */
     function showNext(openTab: boolean): void {
-      const next = allTopics[allTopics.findIndex(({ id }) => id === lesson.id) + 1];
-      finish.replaceChildren(clearedSign(), element("strong", "", ` ${lesson.title} is completed. `));
+      const book = bookOf(lesson.id);
+      const inBook = [...topicsOf(book), book.milestone];
+      const nextBook = course[course.indexOf(book) + 1];
+      const next = inBook[inBook.findIndex(({ id }) => id === lesson.id) + 1]
+        ?? (nextBook && (progress.suggested(nextBook.id) ?? topicsOf(nextBook)[0]));
+      finish.replaceChildren(clearedSign(), element("strong", "", ` ${lesson.title} is complete! `));
       if (!next) return;
-      const milestone = progress.lockedBy(groupOf(next.id).id);
-      if (milestone) return finish.append(`Next comes ${next.title}. It opens when you complete ${milestone.title}.`);
-      if (!lessons[next.id]) return finish.append(`Next comes ${next.title}, which isn't written yet.`);
-      if (openTab) addPage(next.id);
-      const go = element("button", "jq-link", `Go on to ${next.title}`);
+      const isNewBook = bookOf(next.id) !== book;
+      if (isNewBook) finish.append(`Book ${nextBook!.number}: ${nextBook!.title} is now open. `);
+      const milestone = progress.lockedBy(bookOf(next.id).id);
+      if (milestone) return finish.append(`Next up is ${next.title}. Complete ${milestone.title} to continue.`);
+      if (!materialOf(next.id)) return finish.append(`Next up is ${next.title}, which we haven't written yet.`);
+      if (openTab && !isNewBook) addPage(next.id);
+      const go = element("button", "jq-link", `Continue to ${next.title}`);
       go.type = "button";
       go.addEventListener("click", () => open(next.id));
       finish.append(go);
@@ -265,39 +297,91 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
     }
 
     const top = section(content, 1, lesson.title);
-    addBlocks(host, top, [{ kind: "text", text: lesson.goal }]);
-    const steps = Object.fromEntries(STEP_NAMES.map((name) => [name, section(top, 2, STEPS[name], { cleared: () => progress.isDone(lesson, name) })])) as Record<StepName, HTMLElement>;
-    addBlocks(host, steps.explain, lesson.explain);
-    for (const task of lesson.examples) addTask(host, section(steps.examples, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
-    for (const task of lesson.use) addTask(host, section(steps.use, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
-    lesson.test.forEach((versions, i) => {
-      const cleared = () => versions.some((task) => progress.hasPassed(lesson, task));
-      const place = section(steps.test, 3, `Problem ${i + 1}`, { cleared });
-      const fill = () => {
-        place.replaceChildren();
-        const task = progress.test(lesson)[i]!;
-        addTask(host, place, { ...task, text: `**${task.title}.** ${task.text}` }, () => {
-          progress.nextVersion(lesson, i);
-          fill();
-        });
-      };
-      fill();
-    });
-    steps.test.append(finish);
-    if (completed) showNext(false);
+    addText(host, top, lesson.goal);
+    const { places, next, tables } = "steps" in lesson ? addProject(lesson) : addLesson(lesson);
 
-    const { examples, practice, links } = lesson.more;
-    const more = section(top, 2, "Optional Work", { folded: true });
-    for (const task of [...examples, ...practice]) addTask(host, section(more, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
-    if (links.length > 0) {
-      section(more, 3, "Elsewhere").append(element("ul", "", ...links.map(({ title, url }) => {
-        const link = element("a", "", title);
-        link.href = url;
-        link.target = "_blank";
-        link.rel = "noopener";
-        return element("li", "", link);
-      })));
+    /** A game: how it works, then its steps one after another, and at last the game itself. */
+    function addProject(game: Project): Contents {
+      const explain = section(top, 2, STEPS.explain, { cleared: () => explainIds(game).every((id) => progress.hasPassed(game, { id })) });
+      addBlocks(host, explain, game.explain, game);
+      const passed = (i: number) => progress.hasPassed(game, game.steps[i]!);
+      const allPassed = () => game.steps.every((_, i) => passed(i));
+      const bodies = game.steps.map(({ title }, i) => section(top, 2, title, { cleared: () => passed(i) }));
+      const play = section(top, 2, "Play");
+      const last = game.steps.at(-1)!;
+      const table = mountTable(frames, () => work.get(last.id)!.box!.code);
+      const work = new Map<string, Cell>();
+      /** Each step starts from the learner's own program, as it was when the step before it worked. */
+      const startId = (i: number) => `${game.steps[i]!.id}-start`;
+
+      const fill = (i: number) => {
+        const step = game.steps[i];
+        if (!step) {
+          play.replaceChildren(...(allPassed() ? [table.node, finish] : [element("p", "jq-later", "You can play your game here once all four steps work.")]));
+          return;
+        }
+        if (i > 0 && !passed(i - 1)) return void bodies[i]!.replaceChildren(element("p", "jq-later", `This step continues with your program from step ${i}. Finish that one first.`));
+        const code = i === 0 ? game.code : progress.code(game, startId(i)) ?? game.steps[i - 1]!.solution;
+        bodies[i]!.replaceChildren();
+        work.set(step.id, addStep(host, bodies[i]!, game, step, code, (works) => {
+          if (allPassed()) progress.completeMilestone(game.id);
+          if (i + 1 < game.steps.length) {
+            if (work.has(game.steps[i + 1]!.id)) return; // that one was started already, and stays as it is
+            progress.saveCode(game, startId(i + 1), works);
+          }
+          fill(i + 1);
+        }));
+      };
+      for (let i = 0; i <= game.steps.length; i++) fill(i);
+      return {
+        places: {},
+        tables: [table],
+        next: () => {
+          if (allPassed()) return play;
+          const at = game.steps.findIndex((_, i) => !passed(i));
+          return at === 0 && !progress.hasAnswered(game, game.steps[0]!) ? top : bodies[at]!;
+        },
+      };
     }
+
+    function addLesson(lesson: Lesson): Contents {
+      const steps = Object.fromEntries(STEP_NAMES.map((name) => [name, section(top, 2, STEPS[name], { cleared: () => progress.isDone(lesson, name) })])) as Record<StepName, HTMLElement>;
+      addBlocks(host, steps.explain, lesson.explain);
+      for (const task of lesson.examples) addTask(host, section(steps.examples, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
+      for (const task of lesson.use) addTask(host, section(steps.use, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
+      lesson.test.forEach((versions, i) => {
+        const cleared = () => versions.some((task) => progress.hasPassed(lesson, task));
+        const place = section(steps.test, 3, `Problem ${i + 1}`, { cleared });
+        const fill = () => {
+          place.replaceChildren();
+          const task = progress.test(lesson)[i]!;
+          addTask(host, place, { ...task, text: `**${task.title}.** ${task.text}` }, () => {
+            progress.nextVersion(lesson, i);
+            fill();
+          });
+        };
+        fill();
+      });
+      steps.test.append(finish);
+      const { examples, practice, links } = lesson.more;
+      const hasMore = examples.length + practice.length + links.length > 0;
+      const more = hasMore ? section(top, 2, "Optional Work", { folded: true }) : element("div");
+      for (const task of [...examples, ...practice]) addTask(host, section(more, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
+      if (links.length > 0) {
+        section(more, 3, "Elsewhere").append(element("ul", "", ...links.map(({ title, url }) => {
+          const link = element("a", "", title);
+          link.href = url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          return element("li", "", link);
+        })));
+      }
+      return { places: { ...steps, explain: top }, tables: [], next: () => {
+        const name = progress.nextStep(lesson);
+        return name && name !== "explain" ? steps[name] : top;
+      } };
+    }
+    if (completed) showNext(false);
 
     const page: Page = {
       lesson, node, cells,
@@ -328,16 +412,17 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
         }
         node.scrollTop = 0;
       },
-      goTo(name = progress.nextStep(lesson)) {
-        const place = name && name !== "explain" ? steps[name] : top;
+      goTo(name) {
+        const place = (name && places[name]) ?? next();
         const wanted = sections.find(({ body }) => body === place)!;
         wanted.show(true);
-        const cell = cells.get(place.querySelector<HTMLElement>(".jq-cell-code")!)!;
-        if (place !== top) foldBefore(cell);
+        const cell = [...cells.values()].find(({ node, run }) => run && place.contains(node));
+        if (place !== top && cell) foldBefore(cell);
         select(cell);
         if (place !== top) wanted.heading.scrollIntoView();
       },
       destroy() {
+        for (const table of tables) table.destroy();
         for (const { box } of cells.values()) box?.destroy();
         node.remove();
       },
@@ -348,7 +433,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
   function addPage(id: string): Page {
     let page = pages.get(id);
     if (!page) {
-      page = createPage(lessons[id]!);
+      page = createPage(materialOf(id)!);
       page.node.hidden = true;
       pages.set(id, page);
       main.append(page.node);
@@ -360,13 +445,20 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
 
   function open(id: string, at?: StepName): void {
     if (narrow) side.hidden = true;
-    if (!lessons[id]) throw new Error(`No lesson for "${id}"`);
+    if (!materialOf(id)) throw new Error(`No lesson for "${id}"`);
     const isNew = !pages.has(id);
     const page = addPage(id);
     if (page !== current) {
       if (current) current.node.hidden = true;
       page.node.hidden = false;
       current = page;
+      // One book at a time: the tabs of another book close.
+      for (const [other, old] of pages) {
+        if (bookOf(other) === bookOf(id)) continue;
+        if (unsaved.size > 0) save();
+        old.destroy();
+        pages.delete(other);
+      }
       onShow?.(id);
     }
     if (isNew || at || !page.selected) page.goTo(at);
@@ -392,7 +484,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
   function showTabs(): void {
     tabs.replaceChildren(...[...pages.values()].map((page) => {
       const { id, title } = page.lesson;
-      const tab = element("button", "jq-file-tab", icon(FileCode), fileName({ id, title }));
+      const tab = element("button", "jq-file-tab", icon(FileCode), fileName({ title }));
       tab.type = "button";
       if (page === current) tab.setAttribute("aria-current", "page");
       tab.addEventListener("click", () => open(id));
@@ -405,33 +497,93 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
     current.update();
     showTabs();
     const { lesson } = current;
-    const group = groupOf(lesson.id);
+    const book = bookOf(lesson.id);
     const back = element("button", "jq-link", home.label);
     back.type = "button";
     back.addEventListener("click", () => {
       save();
       home.onClick();
     });
-    const here = element("span", "", lesson.title);
+    const here = element("span", "", `Book ${book.number}`);
     here.setAttribute("aria-current", "page");
-    crumbs.replaceChildren(back, " / ", element("span", "", `${group.id} ${group.title}`), " / ", here);
-    folder.replaceChildren(icon(FolderOpen), element("span", "", `${group.id} ${group.title}`), element("small", "", `${progress.groupPercent(group.id)}%`));
-    files.replaceChildren(...group.topics.map((topic) => {
-      const ready = lessons[topic.id] !== undefined;
-      const state = progress.status(topic.id);
-      const item = element("button", "jq-file", icon(FileCode), element("span", "", fileName(topic)),
-        ...(state === "completed" ? [icon(CircleCheck, state)] : []), element("small", "", ready ? `${progress.percent(topic.id)}%` : "soon"));
-      item.type = "button";
-      item.disabled = !ready;
-      item.title = ready ? `${topic.title}: ${state}` : `${topic.title}: not written yet`;
-      if (topic.id === lesson.id) item.setAttribute("aria-current", "page");
-      item.addEventListener("click", () => open(topic.id));
-      return element("li", "", item);
-    }));
+    crumbs.replaceChildren(back, " / ", here);
+    bookTitle.replaceChildren(element("span", "", `Book ${book.number}: ${book.title}`), element("small", "", `${progress.bookPercent(book.id)}%`));
+    showFiles(book);
+    shelf.replaceChildren(...otherBooks(book));
   }
 
-  const side = element("nav", "jq-notebook-side", folder, files);
-  side.setAttribute("aria-label", "Lessons in this group");
+  /** The chapters of a book as folders. The last one is the milestone. */
+  function showFiles(book: Book): void {
+    const lock = progress.lockedBy(book.id);
+    const { milestone } = book;
+    const done = progress.isMilestoneDone(milestone.id);
+
+    const file = (item: HTMLButtonElement, title: string, disabled: boolean) => {
+      item.type = "button";
+      item.title = title;
+      item.disabled = disabled;
+      return element("li", "", item);
+    };
+    const folder = (number: string, title: string, about: string, inside: HTMLElement[], kind = "") => {
+      const isOpen = !closedFolders.has(number);
+      const toggle = element("button", `jq-folder ${kind}`, icon(isOpen ? ChevronDown : ChevronRight), icon(isOpen ? FolderOpen : Folder),
+        element("span", "", `${number} ${title}`), element("small", "", about));
+      toggle.type = "button";
+      toggle.dataset.chapter = number;
+      toggle.setAttribute("aria-expanded", String(isOpen));
+      toggle.addEventListener("click", () => {
+        if (!closedFolders.delete(number)) closedFolders.add(number);
+        showFiles(book);
+        files.querySelector<HTMLElement>(`[data-chapter="${number}"]`)!.focus();
+      });
+      return element("li", "", toggle, ...(isOpen ? [element("ul", "", ...inside)] : []));
+    };
+
+    const milestoneFile = () => {
+      const { id, number, title, ready } = milestone;
+      const item = element("button", "jq-file", icon(Gamepad2), element("b", "", number), element("span", "", fileName(milestone)),
+        ...(done ? [icon(CircleCheck, "completed")] : []), element("small", "", !ready ? "soon" : lock ? "" : `${progress.percent(id)}%`));
+      if (id === current.lesson.id) item.setAttribute("aria-current", "page");
+      item.addEventListener("click", () => open(id));
+      return file(item, `The milestone of this book: ${title}`, !ready || lock !== undefined);
+    };
+
+    files.replaceChildren(
+      ...(lock ? [element("li", "jq-lock-note", icon(Lock), ` Complete ${lock.title} to continue.`)] : []),
+      ...book.chapters.map(({ number, title, topics }) => folder(number, title, `${progress.percentOf(topics)}%`, topics.map((topic) => {
+        const ready = lessons[topic.id] !== undefined;
+        const state = progress.status(topic.id);
+        const item = element("button", "jq-file", icon(FileCode), element("b", "", topic.number), element("span", "", fileName(topic)),
+          ...(state === "completed" ? [icon(CircleCheck, state)] : []), element("small", "", !ready ? "soon" : lock ? "" : `${progress.percent(topic.id)}%`));
+        if (topic.id === current.lesson.id) item.setAttribute("aria-current", "page");
+        item.addEventListener("click", () => open(topic.id));
+        return file(item, ready ? `${topic.title}: ${state}` : `${topic.title}: coming soon`, !ready || lock !== undefined);
+      }))),
+      folder(milestone.chapter, milestone.title, "milestone", [
+        milestoneFile(),
+      ], "jq-milestone"),
+    );
+  }
+
+  /** The ways to the previous and the next book. */
+  function otherBooks(book: Book): HTMLElement[] {
+    const at = course.indexOf(book);
+    return ([["Next", course[at + 1]], ["Previous", course[at - 1]]] as const).flatMap(([way, other]) => {
+      if (!other) return [];
+      const name = `Book ${other.number}: ${other.title}`;
+      const lock = progress.lockedBy(other.id);
+      const first = progress.suggested(other.id) ?? topicsOf(other).find(({ id }) => lessons[id]);
+      if (lock) return [element("p", "", icon(Lock), ` ${way}: ${name}. Complete ${lock.title} to continue.`)];
+      if (!first) return [element("p", "", `${way}: ${name}, which we haven't written yet.`)];
+      const go = element("button", "jq-link", name);
+      go.type = "button";
+      go.addEventListener("click", () => open(first.id));
+      return [element("p", "", `${way}: `, go)];
+    });
+  }
+
+  const side = element("nav", "jq-notebook-side", bookTitle, files, shelf);
+  side.setAttribute("aria-label", "Chapters and lessons of this book");
   // On a narrow screen the files lie over the lesson, so there they start out hidden.
   let narrow: boolean | undefined;
   const fit = () => {

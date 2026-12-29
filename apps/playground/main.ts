@@ -1,15 +1,21 @@
 import { mountGamesList, mountStudio } from "@jacquard-engine/studio";
-import { mountLesson } from "./lesson";
+import { mountLesson, unlockAll } from "./lesson";
 
 const page = document.querySelector<HTMLElement>("#studio")!;
 let shown: { destroy(): void } | undefined;
 
-/** The address says what to show: `#tic-tac-toe` opens that game, `#lesson/D2` or `#lesson/D2/use` that lesson, and no name the list of games. */
+/**
+ * The address says what to show: `#tic-tac-toe` opens that game, `#lesson/D2` or `#lesson/D2/use` that lesson, and no name the list of games.
+ * `#unlock/D2` completes every milestone first, for looking at locked lessons.
+ */
 async function show(): Promise<void> {
   shown?.destroy();
   shown = undefined;
   const name = decodeURIComponent(location.hash.slice(1));
-  if (name.startsWith("lesson/")) {
+  if (name.startsWith("unlock/")) {
+    await unlockAll();
+    location.replace(`#${name.replace("unlock", "lesson")}`);
+  } else if (name.startsWith("lesson/")) {
     const [, id = "", step] = name.split("/");
     shown = await mountLesson(page, id, step);
   } else if (name) shown = mountStudio(page, { gameId: name, onExit: () => (location.hash = "") });

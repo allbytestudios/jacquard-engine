@@ -1,5 +1,5 @@
 // Everything a page needs to show lessons: see docs/LESSONS.md.
-export { before, course, lessons } from "@jacquard-engine/lessons";
+export { course, lessons, projects } from "@jacquard-engine/lessons";
 export type * from "@jacquard-engine/lessons";
 export type { CheckOutcome } from "./judge";
 export type { Problem, ProgramResult } from "./program";

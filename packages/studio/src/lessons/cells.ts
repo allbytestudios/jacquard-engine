@@ -1,8 +1,9 @@
-import type { Block, ChoiceTask, Lesson, PredictTask, Task, WriteTask } from "@jacquard-engine/lessons";
+import type { Block, ChoiceTask, GlossaryEntry, Lesson, PredictTask, Project, ProjectStep, Task, WriteTask } from "@jacquard-engine/lessons";
 import { element } from "../ui";
-import { mountCodeBox, type CodeBox } from "./code-box";
+import { mountCodeBox, type CodeBox, type ProgramAbove } from "./code-box";
 import { changeId, explainIds, type LessonProgress } from "./progress";
 import { explainError } from "./errors";
+import { fixedRounds } from "./play";
 import { rich } from "./rich";
 import type { ProgramResult } from "./program";
 import { checkChange, checkChoice, checkPrediction, checkProgram, runProgram, type TaskResult } from "./run";
@@ -22,7 +23,7 @@ export interface Cell {
 
 /** What the cells need from the notebook around them. */
 export interface CellHost {
-  lesson: Lesson;
+  lesson: Pick<Lesson, "id" | "explain">;
   progress: LessonProgress;
   /** Where hidden frames go while code runs. */
   frames: HTMLElement;
@@ -58,13 +59,14 @@ const paragraphs = (text: string) => text.split("\n\n").map((part) => (part.star
   : element("p", "", ...rich(part))));
 
 /** The explanation: texts, lists drawn as boxes, and programs to run and change. */
-export function addBlocks(host: CellHost, parent: HTMLElement, blocks: Block[]): void {
+export function addBlocks(host: CellHost, parent: HTMLElement, blocks: Block[], game?: Project): void {
   let texts: (string | Node)[] = [];
   const flush = () => {
     if (texts.length > 0) addText(host, parent, ...texts);
     texts = [];
   };
   const ids = explainIds(host.lesson);
+  const boxes: ProgramAbove[] = game ? [{ code: fixedRounds(game.sample) }] : [];
   blocks.forEach((block) => {
     if (block.kind !== "code") return void texts.push(block.kind === "text" ? block.text : drawList(block.name, block.items));
     flush();
@@ -72,8 +74,9 @@ export function addBlocks(host: CellHost, parent: HTMLElement, blocks: Block[]):
     const after = element("div");
     const id = ids.shift()!;
     const ran = host.progress.hasPassed(host.lesson, { id });
-    addProgram(host, parent, {
-      id, code, label: "Example program", cleared: ran,
+    const above = [...boxes];
+    const { box } = addProgram(host, parent, {
+      id, code, label: "Example program", cleared: ran, above: () => [...above], ...(game && { names: game.names }),
       onRan(node) {
         if (after.childElementCount === 0) addBlocks(host, after, then);
         clear(node);
@@ -81,6 +84,7 @@ export function addBlocks(host: CellHost, parent: HTMLElement, blocks: Block[]):
         host.answered();
       },
     });
+    boxes.push(box!);
     parent.append(after);
     if (ran) addBlocks(host, after, then); // nothing the learner has seen disappears
   });
@@ -97,6 +101,9 @@ interface ProgramOptions {
   code: string;
   label: string;
   hints?: string[];
+  /** The programs above whose variables it can use. */
+  above?(): ProgramAbove[];
+  names?: Record<string, GlossaryEntry>;
   /** Checks the program after it has run. */
   check?(code: string, signal: AbortSignal): Promise<TaskResult>;
   /** It has run without an error. */
@@ -125,7 +132,7 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
       prompt.textContent = "[*]:";
       box.showProblem();
       const source = box.code;
-      const result = await runProgram(host.frames, source, signal);
+      const result = await runProgram(host.frames, source, signal, options.above?.().map((other) => other.code));
       output.replaceChildren(...printed(result, source));
       if (result.error && !signal.aborted) box.showProblem(result.error);
       let passed = !result.error;
@@ -140,7 +147,7 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
           onChecked?.(passed, output);
         }
       } else if (result.output.length === 0 && !result.error) {
-        output.append(element("p", "jq-quiet", "It ran, and printed nothing."));
+        output.append(element("p", "jq-quiet", "Your program ran, but it didn't print anything."));
       }
       prompt.textContent = `[${host.count()}]:`;
       return passed;
@@ -164,6 +171,8 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
     code: host.progress.code(host.lesson, id) ?? code,
     label,
     bare: true,
+    ...(options.above && { above: options.above }),
+    ...(options.names && { names: options.names }),
     onChange: (text) => host.edited(id, text === code ? undefined : text),
     onRun: () => host.run(cell),
     hasLesson: host.hasLesson,
@@ -182,7 +191,7 @@ export function addTask(host: CellHost, parent: HTMLElement, task: Task, again?:
     if (passed || !again) return;
     const actions = element("div", "jq-actions");
     for (const id of task.needs ?? []) {
-      if (id !== host.lesson.id && host.hasLesson(id)) actions.append(textButton(`Look again at ${host.titleOf(id)}`, () => host.openTopic(id)));
+      if (id !== host.lesson.id && host.hasLesson(id)) actions.append(textButton(`Review ${host.titleOf(id)}`, () => host.openTopic(id)));
     }
     if (task.kind !== "write") actions.append(textButton("Try another one", again));
     if (actions.childElementCount > 0) output.append(actions);
@@ -193,9 +202,30 @@ export function addTask(host: CellHost, parent: HTMLElement, task: Task, again?:
   else addChoice(host, parent, task, record);
 }
 
-type Record = (passed: boolean, output: HTMLElement) => void;
+/**
+ * One step of a game. `code` is where it starts: the learner's own program from the step before. The game's functions
+ * give fixed choices here. `onPassed` gets the program that worked.
+ */
+export function addStep(host: CellHost, parent: HTMLElement, game: Project, step: ProjectStep, code: string, onPassed: (code: string) => void): Cell {
+  let tried = code;
+  addText(host, parent, step.text);
+  return addProgram(host, parent, {
+    id: step.id, code, label: `Your code for ${step.title}`, hints: step.hints, solution: step.solution,
+    names: game.names,
+    above: () => [{ code: fixedRounds(step.checks[0]!.rounds) }],
+    check: (source, signal) => checkProgram(host.frames, step, (tried = source), signal, ({ rounds }) => [fixedRounds(rounds)]),
+    onChecked(passed) {
+      host.progress.record(host.lesson, step, passed);
+      if (passed) onPassed(tried);
+      host.answered();
+    },
+    cleared: host.progress.hasPassed(host.lesson, step),
+  });
+}
 
-function addWrite(host: CellHost, parent: HTMLElement, task: WriteTask, record: Record): void {
+type OnAnswer = (passed: boolean, output: HTMLElement) => void;
+
+function addWrite(host: CellHost, parent: HTMLElement, task: WriteTask, record: OnAnswer): void {
   addProgram(host, parent, {
     id: task.id, code: task.code, label: `Your code for ${task.title}`, hints: task.hints, solution: task.solution,
     check: (code, signal) => checkProgram(host.frames, task, code, signal),
@@ -208,7 +238,7 @@ function addWrite(host: CellHost, parent: HTMLElement, task: WriteTask, record: 
  * The learner says what the program prints before it can be run. A wrong guess gives nothing away: they can guess again,
  * or run the program to see. Only then comes the explanation, and the program can be changed.
  */
-function addPredict(host: CellHost, parent: HTMLElement, task: PredictTask, record: Record, inTest: boolean): void {
+function addPredict(host: CellHost, parent: HTMLElement, task: PredictTask, record: OnAnswer, inTest: boolean): void {
   const { node, prompt, body } = frame("code");
   const input = element("textarea", "jq-predict");
   input.rows = Math.max(1, task.output.length);
@@ -246,7 +276,7 @@ function addPredict(host: CellHost, parent: HTMLElement, task: PredictTask, reco
       const show = givesUp || done;
       givesUp = false;
       if (!show && input.value.trim() === "") {
-        output.replaceChildren(element("p", "jq-quiet", "First type what you think it prints. A wrong guess is fine."));
+        output.replaceChildren(element("p", "jq-quiet", "Type what you think it prints first. It's fine to guess wrong."));
         input.focus();
         return false;
       }
@@ -256,7 +286,7 @@ function addPredict(host: CellHost, parent: HTMLElement, task: PredictTask, reco
         input.value = written;
         input.rows = written.split("\n").length;
         output.replaceChildren(mark(passed, passed ? "Right." : "Not quite."),
-          ...(tidied ? [element("p", "jq-quiet", "Your answer is now written the way JavaScript prints it.")] : []));
+          ...(tidied ? [element("p", "jq-quiet", "We rewrote your answer the way JavaScript prints it.")] : []));
         if (!passed) {
           output.append(element("p", "", "Change your answer and press Run again, or ", textButton("run the program", () => {
             givesUp = true;
@@ -297,7 +327,7 @@ function addPredict(host: CellHost, parent: HTMLElement, task: PredictTask, reco
   }
 }
 
-function addChoice(host: CellHost, parent: HTMLElement, task: ChoiceTask, record: Record): void {
+function addChoice(host: CellHost, parent: HTMLElement, task: ChoiceTask, record: OnAnswer): void {
   const { node, body } = frame("text");
   const output = element("div", "jq-out");
   output.setAttribute("role", "status");
@@ -315,7 +345,7 @@ function addChoice(host: CellHost, parent: HTMLElement, task: ChoiceTask, record
     item.addEventListener("click", () => {
       const { passed } = checkChoice(task, i);
       item.dataset.picked = "";
-      output.append(mark(passed, passed ? "Right." : "Not the best choice."));
+      output.append(mark(passed, passed ? "Right." : "That's not the best choice."));
       if (passed) {
         reveal();
         clear(node);

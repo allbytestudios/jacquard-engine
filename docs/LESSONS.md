@@ -39,6 +39,8 @@ notebook.destroy();
 - One Run button runs the selected cell, and checks it when it belongs to a task. Programs save themselves.
 - The editor follows names, as VS Code does: Ctrl+click or F12 goes to where a name is made, and from there (or with
   Shift+F12) lists where it is used. After a dot it suggests only what the glossary explains. Errors are also given in plain words.
+- Programs in Explain can use variables from the programs above them. Every run starts clean and brings along what it needs,
+  so the order of running never matters. Every other program stands on its own.
 - What works is **cleared**: a green edge, a check and the word "Cleared", the same as for functions in the game studio
   (`clearedSign` in `ui.ts`). An example is cleared when its changed program works.
 - A cleared section folds when the learner starts on a later one. "Auto-hide cleared" in the toolbar turns that off, and the
@@ -50,7 +52,7 @@ The pieces below are for other pages, such as the overview. `apps/playground/les
 
 | Name | What it is |
 |---|---|
-| `course` | The groups and their topics, in order. A topic can be shown before its lesson exists |
+| `course` | The books, their chapters, lessons and milestones, in order. A topic can be shown before its lesson exists |
 | `lessons[id]` | A lesson, such as `lessons.D2`, or `undefined` when it isn't written yet |
 | `runProgram`, `checkProgram`, `checkChange`, `checkPrediction`, `checkChoice` | What the notebook uses to run and check. `signal` stops a program |
 
@@ -81,15 +83,22 @@ word and sign. The learner right-clicks something, presses F1 or uses "What's th
 
 - For every topic, `progress.status(id)` is `"not started"`, `"in progress"` or `"completed"`.
 - `progress.isDone(lesson, step)` says it for `"explain"`, `"examples"`, `"use"` and `"test"`.
-- `progress.percent(topicId)` and `progress.groupPercent(groupId)` say how much is covered, from 0 to 100. They don't decide
+- `progress.forgetMilestone(id)` takes a completed milestone back, for the draft's "unlock everything" button. Not for the public site.
+- `progress.percent(topicId)` and `progress.bookPercent(bookId)` say how much is covered, from 0 to 100. They don't decide
   what is completed: only the final test does.
-- `progress.suggested()` is the one topic to put forward, and `progress.suggested(groupId)` the one within a group.
+- `progress.suggested()` is the one topic to put forward, and `progress.suggested(bookId)` the one within a chapter.
 - `progress.nextStep(lesson)` is the first step that isn't done: where to land when someone comes back to a lesson.
-- Keep it short (the owner's choice): a group's card has its number, name and progress, and a game's card only its name.
-  A click goes straight to the next step. The group's topics are listed there, not on the cards.
-- A group opens when the milestones before it are completed: `progress.isUnlocked(groupId)`. `progress.lockedBy(groupId)` is the
-  milestone to name on a locked card, which still shows its title. `course[n].milestones` says what comes after which group;
-  one without `ready` can't be played yet and locks nothing. `progress.isMilestoneDone(id)` is for a milestone's own card.
+- Keep it short (the owner's choice): a chapter's card has its number, name and progress, and a game's card only its name.
+  A click goes straight to the next step. The chapter's topics are listed there, not on the cards.
+- `course` is the list of books: `id`, `number`, `title`, `chapters` (each with `number`, `title` and `topics`) and `milestone`,
+  which is the last chapter. `topicsOf(book)` gives all its lessons.
+- Numbers are like versions: Book 3.0, Chapter 3.2, lesson 3.2.4. They are only for showing. Ids stay the same, for addresses and progress.
+- `projects[id]` is a milestone that can be played (`milestone.ready`). It opens in the notebook as a lesson does, under its own id:
+  `mountNotebook(parent, "rock-paper-scissors", ...)`. `progress.status(id)` and `progress.percent(id)` work for it too (its steps that work).
+  The notebook completes it by itself when all its steps work.
+- A book opens when the milestones before it are completed: `progress.isUnlocked(bookId)`. `progress.lockedBy(bookId)` is the
+  milestone to name on a locked card, which still shows its title. A milestone locks what follows even
+  before its game can be played (`ready`). `progress.percentOf(topics)` is for one chapter's card. `progress.isMilestoneDone(id)` is for a milestone's own card.
 
 Agreed with the owner: lessons are optional and open in any order, and there are no points, badges, streaks, grades or rewards. The page says
 plainly what is completed, what is not, and what to do next.
@@ -138,5 +147,5 @@ The owner checks new work on their own computer first:
 
 ## Not there yet
 
-Cells that share variables (being discussed with the owner), stepping through a lesson's program in the debugger, and type
-checking, which the lessons of group 1.2 need.
+Stepping through a lesson's program in the debugger, and type
+checking, which the lessons on types in chapter 3 need.

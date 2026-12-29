@@ -17,7 +17,8 @@ Every topic is vetted twice:
 
 ## 1. Principles (from the owner)
 
-- **Learners are 13 and up**, type comfortably, and have met the command line, editors, variables, `if` and loops.
+- **The course is for anyone.** Learners can type, know files and tabs, and can do simple sums. First steps teaches the rest, and
+  who knows it already can skip it. (Changed 2026-12-29; it was 13 and up, with some programming.)
 - **Teach the language, not a game.** Examples are plain JavaScript and TypeScript. A lesson adds as little as possible
   of our own: usually nothing, at most one or two helpers that one sentence explains.
 - **A game is fine when everyone already knows its rules**, such as tic-tac-toe. No health, enemies, abilities or story.
@@ -29,11 +30,16 @@ Every topic is vetted twice:
 - **Lessons are optional; milestones open the next part** (changed 2026-12-29). Lessons, examples, exercises and final tests can
   be done in any order or skipped: "cleared" and "completed" only show what was covered. Completing the milestone after a
   group opens the groups that follow. This is for now, and easy to switch off (`lessons/unlock.ts` in the studio). A
-  milestone that can't be played yet locks nothing. What is locked still shows its title and what opens it.
+  milestone locks what follows even before its game exists. What is locked still shows its title and what opens it.
 - **No AI** in the lessons or as a topic.
 - **Key reference:** MIT's [Software Construction](https://web.mit.edu/6.102/www/sp25/) course. We check our topics against
   its readings (section 3.5), and adapt or rewrite them as shorter, simpler lessons.
 - Cover core coding completely, coding design deeply, algorithms and the web lightly. List the rest.
+- **Write like a person explaining it to someone sitting next to them** (2026-12-29). Read each paragraph aloud. Full, connected sentences
+  with "because", "so" and "but", contractions, "you" and "we". No question followed by a fragment, no clipped commands ("Follow it line
+  by line."), no "must hold" or "is there already". Say "string", not "a text"; "create a variable", "store", "fix". American spelling.
+- **Say what a function gives back** wherever a learner needs it: name every possible value, with quotes when it is a string. Show it in the
+  program too, and work out one case in the text before asking for the rest.
 
 ## 2. The four steps of a topic
 
@@ -87,7 +93,7 @@ column are MIT-licensed exercises or texts to adapt, from Exercism unless marked
 
 | Group | Topics | Status |
 |---|---|---|
-| Quick check (can be skipped) | Q1 values and variables, Q2 comparing and logic, Q3 `if` / `switch` / `? :`, Q4 loops | proposed |
+| **First steps** (group 0) | E1 the editor: IDEs, notebooks, running, hints and the guide, what we expect learners to know; E2 mistakes and errors: the red line, errors while running, wrong answers (asked for by the owner; R1 goes deeper later); Q1 values and variables, Q2 comparing and logic, Q3 `if` / `switch` / `? :`, Q4 loops | approved 2026-12-29 |
 | **1.1 Intro to data** | D1 text, D2 lists, D3 lists of lists, D4 objects, D5 `null` and `undefined` | approved 2026-12-29 |
 | **1.2 Intro to types** | T1 types of values, lists and objects, T2 `type` and `interface`, T3 unions and enumerations, T4 optional values and narrowing, T5 read-only data, T6 what types can't check | approved 2026-12-29; since then "inputs and results" moved from T1 to F2 |
 | **1.3 Intro to functions** | F1 inputs and results, F2 types for inputs and results, F3 schema design, F4 scope, F5 what a test is, F6 test coverage | approved 2026-12-29 |
@@ -99,6 +105,23 @@ column are MIT-licensed exercises or texts to adapt, from Exercism unless marked
 | 1.9 Optional extras | 1.9.1 Java, 1.9.2 AP preparation | proposed |
 
 The order of the groups is the owner's.
+
+**Books and chapters,** decided by the owner 2026-12-29. The editor shows one book at a time. Its folders are chapters, its files
+lessons, and its last chapter is the milestone: a small game that uses what came before it and opens the next book. Numbers
+are like versions: Book 1.0, Chapter 1.1, lesson 1.1.3. This document still uses the older group numbers (`packages/lessons/src/course.ts` has the new ones).
+Tic-tac-toe comes after 1.8, in a later book.
+
+| Book | Chapters | Last chapter: the milestone |
+|---|---|---|
+| 1.0 First steps | E1, E2, Q1 to Q4 | Rock, paper, scissors |
+| 2.0 Intro to data | group 1.1 | Guess the word |
+| 3.0 Types and functions | group 1.2, group 1.3 | Guess the number |
+| 4.0 Reading and debugging | group 1.4 | Battleship |
+
+**Rock, paper, scissors,** built (`lessons/src/texts/rock-paper-scissors.ts`), starting point agreed with the owner 2026-12-29. The buttons, the pictures and the computer's random choice
+are given. The learner writes the rules in four steps, each with its own check: the same choice is a draw; who wins when they
+differ; a point for the winner; play on until someone has 3 points. Then they play it. It uses only what First steps teaches, so
+they fill in ordinary lines, not functions. The checks give the program both choices, so they never depend on chance.
 
 #### The foundation: 1.1 to 1.4
 
@@ -121,7 +144,8 @@ untested: ordinary values, edges, empty, and every branch of an `if`. A line tha
 
 #### The foundation check: two small projects
 
-Both projects approved by the owner, 2026-12-29.
+Both projects approved by the owner, 2026-12-29. Changed the same day: Guess the number now comes after 1.3, and Battleship
+replaces Cinema seats after 1.4. It practises the same things, so the plan below for Cinema seats is the starting point for it.
 
 After 1.4 the learner builds two things that work. Everything later depends on this, so its aim is to be *confident* that
 the foundation is understood. Both use only topics from 1.1 to 1.4.

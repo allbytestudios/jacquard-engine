@@ -1,6 +1,7 @@
 import { typescriptLanguage } from "@codemirror/lang-javascript";
 import { glossary, type GlossaryEntry } from "@jacquard-engine/lessons";
 import type { SyntaxNode } from "@lezer/common";
+import { madeNames } from "../names";
 
 export interface Explained extends GlossaryEntry {
   /** Where it stands in the code. */
@@ -8,21 +9,26 @@ export interface Explained extends GlossaryEntry {
   to: number;
 }
 
+/** Names that come with a game, with their explanations. */
+type Names = Record<string, GlossaryEntry>;
+
 /** Explains the word or sign at a position in a program: one of JavaScript's own, or a name the program made. */
-export function explainAt(code: string, at: number): Explained | undefined {
+export function explainAt(code: string, at: number, above: string[] = [], names: Names = {}): Explained | undefined {
   const node = read(code).resolveInner(at, 1);
   if (node.firstChild && !["String", "TemplateString"].includes(node.name)) return undefined; // between the words
-  const entry = explainNode(code, node);
-  return entry && { ...entry, from: node.from, to: node.to };
+  const entry = explainNode(code, node, above, names);
+  // The parser names keywords after themselves.
+  const isKeyword = /^[a-z]+$/.test(node.name) && node.name === code.slice(node.from, node.to);
+  return entry && { ...entry, ...(isKeyword && { what: `This is a **keyword**, so it's part of the language itself. ${entry.what}` }), from: node.from, to: node.to };
 }
 
 /** Everything in a program that has an explanation, once each, in the order it first appears. */
-export function explainAll(code: string): Explained[] {
+export function explainAll(code: string, above: string[] = [], names: Names = {}): Explained[] {
   const found = new Map<string, Explained>();
   read(code).cursor().iterate((ref) => {
     const { node } = ref;
     if (node.firstChild && node.name !== "TemplateString") return;
-    const entry = explainNode(code, node);
+    const entry = explainNode(code, node, above, names);
     if (entry && !found.has(entry.title)) found.set(entry.title, { ...entry, from: node.from, to: node.to });
   });
   return [...found.values()];
@@ -30,23 +36,35 @@ export function explainAll(code: string): Explained[] {
 
 const read = (code: string) => typescriptLanguage.parser.parse(code).topNode;
 
-function explainNode(code: string, node: SyntaxNode): GlossaryEntry | undefined {
+function explainNode(code: string, node: SyntaxNode, above: string[], names: Names): GlossaryEntry | undefined {
   const text = code.slice(node.from, node.to);
   const parent = node.parent?.name ?? "";
   switch (node.name) {
     case "Number": return glossary.number;
-    case "String": case "TemplateString": return glossary.text;
+    case "String": return glossary.text;
+    case "TemplateString": case "InterpolationStart": case "InterpolationEnd": return glossary.template;
     case "LineComment": case "BlockComment": return glossary.comment;
-    case "PropertyName": return known(`.${text}`);
-    case "VariableName": case "VariableDefinition": return explainName(code, text) ?? known(text);
+    case "PropertyName": case "PropertyDefinition": return (node.name === "PropertyName" && known(`.${text}`)) || { ...glossary.property!, title: text, what: `\`${text}\` is a **property**: a value with a name that belongs to an object.` };
+    case "VariableName": case "VariableDefinition": return (Object.hasOwn(names, text) ? names[text] : undefined) ?? explainName(code, text) ?? explainAbove(above, text) ?? known(text) ?? {
+      title: text,
+      what: `Nothing in this program creates \`${text}\`. It could be a spelling mistake, or a part of JavaScript that we don't explain here yet.`,
+    };
     case "Equals": return glossary["set ="];
     case "[": case "]": return glossary[parent === "MemberExpression" ? "position [" : "list ["];
     case "{": case "}": return glossary[parent.startsWith("Object") ? "object {" : "block {"];
     case "(": case ")": return glossary[parent === "ArgList" ? "call (" : "group ("];
     case ";": return glossary[parent === "ForSpec" || node.parent?.parent?.name === "ForSpec" ? "in-between ;" : "end ;"];
     case "for": return glossary[node.parent?.getChild("ForOfSpec") ? "for of" : "for"];
-    default: return known(text);
+    case ":": return parent === "Property" ? glossary["property :"] : parent.endsWith("Label") ? glossary["case :"] : parent === "ConditionalExpression" ? glossary["?"] : undefined;
+    default: return parent === "ConditionalExpression" && text === ":" ? glossary["?"] : known(text);
   }
+}
+
+/** A name from a program above. */
+function explainAbove(above: string[], name: string): GlossaryEntry | undefined {
+  const source = [...above].reverse().find((program) => madeNames(program).includes(name));
+  const entry = source && explainName(source, name);
+  return entry ? { ...entry, what: `This comes from one of the programs above. ${entry.what}` } : undefined;
 }
 
 const known = (key: string) => (Object.hasOwn(glossary, key) ? glossary[key] : undefined);
@@ -68,10 +86,10 @@ function explainName(code: string, name: string): GlossaryEntry | undefined {
   });
   if (!made) return undefined;
   const spec = made.parent!;
-  const kind = `\`${name}\` is a name this program made up`;
+  const kind = `\`${name}\` is a name that the programmer chose`;
   if (spec.name === "ForOfSpec") {
     const list = textOf(spec.getChild("of")?.nextSibling);
-    return { title: name, what: `${kind}. Each time round the loop, it holds the next value of \`${list}\`.`, topic: "Q4" };
+    return { title: name, what: `${kind}. In each round of the loop, it's the next value of \`${list}\`.`, topic: "Q4" };
   }
   if (spec.name !== "VariableDeclaration") return { title: name, what: `${kind}, on line ${line(made.from)}.` };
   const equals = made.nextSibling?.name === "Equals" ? made.nextSibling : made.nextSibling?.nextSibling;
@@ -81,7 +99,7 @@ function explainName(code: string, name: string): GlossaryEntry | undefined {
   return {
     title: name,
     what: [
-      `${kind}, for a variable. It is made on line ${line(made.from)}`,
+      `${kind} for a variable. It's created on line ${line(made.from)}`,
       start ? ` and starts as \`${short.length > 60 ? `${short.slice(0, 59)}…` : short}\`.` : ", without a value yet.",
       lines.length > 0 ? ` It changes on line ${lines.join(" and ")}.` : "",
     ].join(""),
