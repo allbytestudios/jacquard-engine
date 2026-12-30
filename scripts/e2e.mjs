@@ -715,7 +715,7 @@ async function buildsAGame() {
   };
   const put = (rules) => (code) => code.replace("\nshowRound", `\n${rules}\n\nshowRound`);
 
-  const explain = step("Explain");
+  const explain = step("Spec");
   await explain.locator(".cm-content").click();
   await page.keyboard.press("Control+Enter");
   await explain.locator(".jq-out pre", { hasText: "rock" }).waitFor();
@@ -764,9 +764,9 @@ async function buildsAGame() {
   await table.getByText("It took too long").waitFor();
 
   // It stays completed, and Book 2 is open.
-  await page.getByText("Book 2.0: Intro to data is now open.").waitFor();
-  await page.getByRole("button", { name: "Continue to Text" }).click();
-  await page.getByRole("heading", { name: "Text", exact: true }).waitFor();
+  await page.getByText("Chapter 2: Data is now open.").waitFor();
+  await page.getByRole("button", { name: "Continue to Strings" }).click();
+  await page.getByRole("heading", { name: "Strings", exact: true }).waitFor();
   assert.deepEqual(errors, []);
   await page.close();
 }
@@ -788,7 +788,7 @@ async function buildsGuessTheWord() {
   };
   const put = (rules) => (code) => code.replace("\nshowGame", `\n${rules}\n\nshowGame`);
 
-  const explain = step("Explain");
+  const explain = step("Spec");
   await explain.locator(".cm-content").click();
   await page.keyboard.press("Control+Enter");
   await explain.locator(".jq-out pre", { hasText: "tree" }).waitFor();
@@ -839,7 +839,7 @@ async function buildsGuessTheWord() {
   if (says.endsWith("You won!")) assert.match(word, /^[a-z]+$/);
   else assert.match(says, /You lost/);
 
-  await page.getByText("Book 3.0: Types and functions is now open.").first().waitFor();
+  await page.getByText("Chapter 3: Types and functions is now open.").first().waitFor();
   await page.setViewportSize({ width: 375, height: 700 });
   await table.scrollIntoViewIfNeeded();
   await shot("word-phone");
@@ -916,16 +916,16 @@ async function teachesFirstSteps() {
   await click(2, 0);
   for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Enter");
   for (const i of [2, 3, 4]) await cell(i).locator(".jq-out pre").first().waitFor();
-  assert.equal(await page.getByText("Next: Book 2.0: Intro to data. Complete Rock, paper, scissors to continue.").count(), 1);
+  assert.equal(await page.getByText("Next: Chapter 2: Data. Complete Rock, paper, scissors to continue.").count(), 1);
 
   // One book at a time: going to another one changes the list and closes the old tabs.
   await page.goto("http://localhost:4173/#unlock/E1");
   await page.getByRole("button", { name: /mistakes-and-errors/ }).first().click();
   assert.equal(await page.locator(".jq-file-tab").count(), 2);
-  await page.getByRole("button", { name: "Book 2.0: Intro to data" }).click();
-  await page.getByRole("heading", { name: "Text", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Chapter 2: Data" }).click();
+  await page.getByRole("heading", { name: "Strings", exact: true }).waitFor();
   assert.equal(await page.locator(".jq-file-tab").count(), 1);
-  await page.getByRole("button", { name: "Book 1.0: First steps" }).click();
+  await page.getByRole("button", { name: "Chapter 1: First steps" }).click();
   await page.getByRole("heading", { name: "The editor", exact: true }).waitFor();
 
   // Broken programs have their red line from the start. It says what is wrong, and goes when the program is repaired.
@@ -999,18 +999,28 @@ async function checksTypes() {
   await shot("type-error");
   await page.mouse.move(5, 500);
 
-  // A program with a type error still runs, and says both things.
+  // A program with a type error doesn't compile, so it doesn't run.
   await program(2).locator(".cm-line").first().click();
   await run();
   await program(2).getByText("Type error on line 2: Type 'string' is not assignable to type 'number'.").waitFor();
-  assert.equal(await program(2).locator(".jq-out pre").first().innerText(), "NaN");
-  await page.getByText("This is called a").waitFor();
+  assert.equal(await program(2).locator(".jq-out pre").count(), 1, "only the error, nothing printed");
+  assert.equal(await page.getByText("That was a").count(), 0);
   await red(program(2)).waitFor();
   await write(program(2), "let price: number = 5;\nprice = 7;\nconsole.log(price * 2);");
   await red(program(2)).waitFor({ state: "hidden" });
   await run();
   await program(2).locator(".jq-out pre", { hasText: "14" }).waitFor();
+  await page.getByText("That was a").waitFor();
   assert.equal(await program(2).locator(".jq-error").count(), 0);
+
+  // A single & is an error that names the right sign, and nothing runs.
+  await write(program(0), "console.log(true & false);");
+  await program(0).locator(".cm-lintRange-error").first().hover();
+  await page.locator(".cm-tooltip-lint").getByText("use &&, like C, C++").waitFor();
+  await page.mouse.move(5, 500);
+  await run();
+  await program(0).getByText("use &&, like C, C++").first().waitFor();
+  assert.equal(await program(0).locator(".jq-out pre:not(.jq-error)").count(), 0);
 
   // A task about types: running without them, or with `any`, doesn't pass.
   const task = cell("Your code for Three variables");
@@ -1048,10 +1058,10 @@ async function teachesLists() {
   const { page, errors, shot } = await open();
   // Locked until the first game is completed. It still shows its title, and what opens it.
   await page.goto("http://localhost:4173/#lesson/D2");
-  await page.getByRole("heading", { name: "Lists" }).waitFor();
+  await page.getByRole("heading", { name: "Arrays", exact: true }).waitFor();
   assert.equal(await page.getByText("Complete Rock, paper, scissors to continue.").count(), 3); // in the page, above the files, and at the next book
   assert.equal(await page.locator(".jq-cell-code").count(), 0);
-  assert.ok(await page.locator(".jq-file", { hasText: /2\.1\.2\s*lists\.ts/ }).isDisabled());
+  assert.ok(await page.locator(".jq-file", { hasText: /1\.2\.2\s*arrays\.ts/ }).isDisabled());
   await shot("locked");
   await page.goto("http://localhost:4173/#unlock/D2");
   const task = (title) => page.locator("section", { has: page.locator("h3", { hasText: new RegExp(`^${title.replace("?", "\\?")}(\\s*Cleared)?$`) }) }).last();
@@ -1201,7 +1211,7 @@ async function teachesLists() {
   await page.getByRole("button", { name: "Expand all" }).click();
 
   // Headings fold.
-  const heading = page.getByRole("button", { name: "Use it" });
+  const heading = page.getByRole("button", { name: "Development" });
   await heading.click();
   await total.waitFor({ state: "hidden" });
   await heading.click();
@@ -1231,15 +1241,15 @@ async function teachesLists() {
     }
     await says(box, "Right.");
   }
-  await page.getByText("Lists is complete!").waitFor();
+  await page.getByText("Arrays is complete!").waitFor();
   assert.match(await page.locator(".jq-file[aria-current]").innerText(), /\d\d%/);
-  assert.match(await page.locator(".jq-book").innerText(), /Book 2.0: Intro to data\s*\d+%/);
-  assert.equal((await page.locator(".jq-crumbs").innerText()).trim(), "Games / Book 2.0");
-  assert.deepEqual(await page.locator(".jq-folder span").allInnerTexts(), ["2.1 Intro to data", "2.2 Guess the word"]);
-  await page.getByRole("button", { name: /2\.1 Intro to data/ }).click();
-  await page.locator(".jq-file", { hasText: "2.1.2" }).waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: /2\.1 Intro to data/ }).click();
-  await page.getByRole("button", { name: "lists.ts completed" }).waitFor();
+  assert.match(await page.locator(".jq-book").innerText(), /Chapter 2: Data\s*\d+%/);
+  assert.equal((await page.locator(".jq-crumbs").innerText()).trim(), "Games / Chapter 2");
+  assert.deepEqual(await page.locator(".jq-folder span").allInnerTexts(), ["Lessons", "Guess the word"]);
+  await page.getByRole("button", { name: /^Lessons/ }).click();
+  await page.locator(".jq-file", { hasText: "1.2.2" }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: /^Lessons/ }).click();
+  await page.getByRole("button", { name: "arrays.ts completed" }).waitFor();
 
   // On a phone, the files start out hidden.
   await page.setViewportSize({ width: 375, height: 700 });
@@ -1251,7 +1261,7 @@ async function teachesLists() {
   await shot("notebook-phone");
   // A link to a step lands on that step, at any width.
   for (const width of [375, 768, 1280]) {
-    for (const [step, name] of [["examples", "Examples"], ["use", "Use it"], ["test", "Final test"]]) {
+    for (const [step, name] of [["examples", "Test cases"], ["use", "Development"], ["test", "Verify"]]) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("about:blank");
       await page.goto(`http://localhost:4173/#lesson/D2/${step}`);

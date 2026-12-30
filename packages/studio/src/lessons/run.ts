@@ -1,10 +1,10 @@
 import type { ChangeTask, ChoiceTask, Plain, PredictTask, ProgramCheck, TypeCheck, WriteTask } from "@jacquard-engine/lessons";
 import { runScripts } from "../checks/frame";
-import { compile } from "../compile";
 import type { TypeProblem } from "../types/check";
 import { findTypeErrors } from "../types/client";
 import { judgeChange, judgeChoice, judgePrediction, judgeProgram, judgeTypes, linesToTry, writePrediction, type CheckOutcome } from "./judge";
 import { parseProgramResult, prepare, type Problem, type ProgramResult } from "./program";
+import { read } from "./read";
 import { neededPrograms } from "./share";
 import { vary } from "./vary";
 
@@ -75,7 +75,7 @@ export async function checkChange(parent: HTMLElement, task: ChangeTask, source:
  * its syntax error comes first. The first call downloads the type checker, and rejects when that fails.
  */
 export async function checkTypes(source: string, above: string[] = [], checks: TypeCheck[] = []): Promise<{ problems: TypeProblem[]; checks: CheckOutcome[] } | undefined> {
-  if ("error" in compile(source)) return undefined;
+  if ("error" in read(source)) return undefined;
   const report = await findTypeErrors({ source, above: neededPrograms(source, above), lines: linesToTry(checks) });
   return { problems: report.problems, checks: judgeTypes(checks, report) };
 }

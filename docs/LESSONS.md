@@ -86,7 +86,8 @@ A lesson with `typed: true` is checked for type errors, while typing and on ever
 - The type checker is TypeScript 5, about 1 MB to download (3.7 MB unpacked), in a file of its own: `types-<hash>.js` next to `studio.js`.
   Only a typed lesson asks for it, once. A host must serve that file too, compressed.
 - It runs in a worker of the page, made from a `blob:` address. It reads the learner's code and never runs it.
-- A program with type errors still runs, as in real life, but a task with one never passes.
+- A program with a type error doesn't run, the same as one with a syntax error: **a red line always means that it doesn't compile** (the owner's rule).
+  So nothing else gets a line, and there are no warnings.
 - `types` in a write task lists lines that the learner's types must allow, and lines they must refuse. Every right way passes, and `any` doesn't.
 - Without a connection the notebook says that the type checker couldn't load, and the next run tries again.
 

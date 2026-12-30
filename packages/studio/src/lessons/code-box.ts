@@ -7,13 +7,13 @@ import { EditorView, keymap } from "@codemirror/view";
 import type { GlossaryEntry } from "@jacquard-engine/lessons";
 import { basicSetup } from "codemirror";
 import { BookOpen, CircleQuestionMark, X } from "lucide";
-import { compile } from "../compile";
 import { createPopup, type Spot } from "../guide/popup";
 import { nameTools } from "../name-tools";
 import { placeOfName } from "../names";
 import { button, element } from "../ui";
 import { explainAll, explainAt, type Explained } from "./explain";
 import { explainTypeError, redLine } from "./errors";
+import { read } from "./read";
 import type { TypeProblem } from "../types/check";
 import { rich } from "./rich";
 
@@ -101,9 +101,9 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
   };
   const check = () => {
     const code = view.state.doc.toString();
-    const result = compile(code);
+    const result = read(code);
     showProblem("error" in result
-      ? { ...(result.line && { line: result.line }), message: redLine(result.error) }
+      ? { ...(result.line && { line: result.line }), message: result.plain ? result.error.replaceAll("`", "") : redLine(result.error) }
       : undefined);
     // It may take a while. By then, the code or the page can be different. Without the checker, Run says what is wrong.
     if (!("error" in result)) options.types?.(code).then((found) => {

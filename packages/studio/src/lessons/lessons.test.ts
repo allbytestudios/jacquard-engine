@@ -1,6 +1,7 @@
-import { course, drafts, lessons, projects, revisions, showDrafts, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
+import { course, drafts, lessons, programming101, projects, revisions, showDrafts, stepNames, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Device, NOBODY } from "./device";
+import { explainError } from "./errors";
 import { explainAll, explainAt } from "./explain";
 import { judgeChange, judgePrediction, judgeProgram, writePrediction } from "./judge";
 import { waiting } from "./play";
@@ -15,6 +16,7 @@ import { vary } from "./vary";
 
 /** What a visitor sees, before the drafts are added for the other tests. */
 const before = { ...lessons };
+const visitors = { course: structuredClone(course), steps: { ...stepNames }, single: prepare("const a = 6 & 3;") };
 const released = { lessons: Object.keys(lessons), projects: Object.keys(projects), ready: course.filter(({ milestone }) => milestone.ready).map(({ milestone }) => milestone.id) };
 showDrafts();
 
@@ -45,6 +47,7 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
 
   it("is an approved topic, and every task has its own id", () => {
     expect(course.flatMap(topicsOf)).toContainEqual(expect.objectContaining({ id: lesson.id, title: lesson.title }));
+    if (before[lesson.id]) expect(visitors.course.flatMap(topicsOf)).toContainEqual(expect.objectContaining({ id: lesson.id, title: before[lesson.id]!.title }));
     expect(new Set(all.map(({ id }) => id)).size).toBe(all.length);
   });
 
@@ -435,21 +438,60 @@ describe("opening the next book", () => {
     expect(locks("game", "later")).toEqual([undefined, undefined, undefined]);
   });
 
+  it("is one book with six chapters in a preview, while visitors keep the four books and the old names", () => {
+    expect(course).toEqual(programming101.chapters);
+    expect(course.map(({ label, title, milestone }) => `${label} ${title}: ${milestone.id}`)).toEqual([
+      "Chapter 1 First steps: rock-paper-scissors", "Chapter 2 Data: guess-the-word", "Chapter 3 Types and functions: guess-the-number",
+      "Chapter 4 Interfaces and objects: battleship", "Chapter 5 Reading and debugging: broken-game", "Chapter 6 Two larger games: snake",
+    ]);
+    expect([...topicsOf(course[2]!), course[2]!.milestone].map(({ number }) => number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `1.3.${n}`));
+    const ids = course.flatMap((chapter) => [...topicsOf(chapter), chapter.milestone]).map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(Object.values(stepNames)).toEqual(["Spec", "Test cases", "Development", "Verify"]);
+    expect([visitors.course.length, visitors.course[1]!.chapters[0]!.topics[1]!.title, ...Object.values(visitors.steps)]).toEqual([4, "Lists", "Explain", "Examples", "Use it", "Final test"]);
+  });
+
   it("locks everything after the first game at the start", async () => {
     const progress = await LessonProgress.open({ load: () => ({}), save() {} });
-    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, "rock-paper-scissors", "rock-paper-scissors", "rock-paper-scissors"]);
+    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, ...Array(5).fill("rock-paper-scissors")]);
     expect(progress.suggested("2")).toBeUndefined();
     progress.completeMilestone("rock-paper-scissors");
-    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, undefined, "guess-the-word", "guess-the-word"]);
+    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, undefined, ...Array(4).fill("guess-the-word")]);
     progress.forgetMilestone("rock-paper-scissors");
     expect(progress.isUnlocked("2")).toBe(false);
   });
 
   it("numbers books, chapters and lessons like versions, and the milestone last", () => {
+    const { course } = visitors;
     expect(course.map(({ number }) => number)).toEqual(["1.0", "2.0", "3.0", "4.0"]);
     expect(course[2]!.chapters.map(({ number }) => number)).toEqual(["3.1", "3.2"]);
     expect(course.map(({ id, chapters, milestone }) => [id, chapters.length, milestone.number])).toEqual([["1", 1, "1.2.1"], ["2", 1, "2.2.1"], ["3", 2, "3.3.1"], ["4", 1, "4.2.1"]]);
     expect(topicsOf(course[2]!).map(({ id, number }) => `${id} ${number}`)).toEqual(expect.arrayContaining(["T2 3.1.2", "F1 3.2.1", "F6 3.2.6"]));
+  });
+});
+
+describe("operators from other languages", () => {
+  it("explains `not` in front of parentheses, which only fails while running", () => {
+    expect(explainError(run("if (not (1 > 2)) {\n}").error?.message ?? "not is not defined")).toContain("use `!`");
+  });
+
+  const error = (source: string) => {
+    const result = prepare(source);
+    return "error" in result ? `${result.error.line}: ${result.error.message}` : undefined;
+  };
+
+  it("are errors that name the right sign, and the program doesn't run", () => {
+    expect(error("const a = 3;\nif (a > 0 and a < 5) {\n}")).toMatch(/^2: .*use `&&`, like C, C\+\+/);
+    expect(error("const a = 3;\nconst b = a === 1 or a === 3;")).toMatch(/^2: .*use `\|\|`/);
+    expect(error("const b = not true;")).toMatch(/^1: .*use `!`/);
+    expect(error("const a = 3;\nconst b = a > 0 & a < 5;")).toMatch(/^2: .*use `&&`.*A single `&`/);
+    expect(error("if (true | false) {\n}")).toMatch(/^1: .*use `\|\|`/);
+  });
+
+  it("leaves everything else alone, and changes nothing for visitors yet", () => {
+    for (const source of ["const and = 1;\nconst or = and;", 'console.log("this and that | or & not");', "const a: string | null = null;", "const a = 1 == 1;"]) expect(error(source)).toBeUndefined();
+    expect(error('const a = "this and that" "x";')).not.toContain("&&");
+    expect(visitors.single).not.toHaveProperty("error");
   });
 });
 

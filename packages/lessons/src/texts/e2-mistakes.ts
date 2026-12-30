@@ -1,5 +1,11 @@
 // Licensed under CC BY-SA 4.0, unlike the code around it: see LICENSE.md in this folder.
-import type { Lesson } from "../lesson";
+import type { Block, Lesson } from "../lesson";
+
+/** Only in the new version of the lesson, after its first program. It becomes part of the lesson when that is released. */
+export const whatCompilingMeans: Block = {
+  kind: "text",
+  text: "**What the red line means.** Before your program runs, the editor checks all of it, as a **compiler** does. A compiler translates code into something a computer can run, and it refuses code that breaks the rules. Programmers then say that the code \"doesn't compile\". So a red squiggly line always means the same thing here: this program won't run until you fix it.\n\nSome languages are compiled, others are **interpreted**, which means they're read and carried out as the program runs, and JavaScript is a bit of both. We'll discuss that in detail later in the course.",
+};
 
 export const mistakes: Lesson = {
   id: "E2",

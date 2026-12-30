@@ -1,4 +1,4 @@
-import { course, lessons, projects, topicsOf, type Book, type Lesson, type Project, type Topic } from "@jacquard-engine/lessons";
+import { course, lessons, projects, stepNames, topicsOf, type Book, type Lesson, type Project, type Topic } from "@jacquard-engine/lessons";
 import {
   BookOpen, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, CircleQuestionMark, FileCode, Folder, FolderOpen, Gamepad2, Lightbulb, Lock, PanelLeft, Play, RotateCcw, Save, Square, X,
 } from "lucide";
@@ -42,8 +42,7 @@ interface Page {
   destroy(): void;
 }
 
-const STEPS: Record<StepName, string> = { explain: "Explain", examples: "Examples", use: "Use it", test: "Final test" };
-const STEP_NAMES = Object.keys(STEPS) as StepName[];
+const STEP_NAMES = Object.keys(stepNames) as StepName[];
 /** Whether cleared sections fold by themselves. Kept for this browser. */
 const FOLD_KEY = "jacquard:fold-cleared";
 /** How long after the last key press programs are saved. */
@@ -72,9 +71,8 @@ interface Section {
 /** A topic as a file name: "Lists of lists" is lists-of-lists.ts. */
 export const fileName = ({ title }: Pick<Topic, "title">) => `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|(-and)?-$/g, "")}.ts`;
 
-const allTopics = course.flatMap(topicsOf);
 const materialOf = (id: string): Material | undefined => lessons[id] ?? projects[id];
-const topicOf = (id: string) => allTopics.find((topic) => topic.id === id);
+const topicOf = (id: string) => course.flatMap(topicsOf).find((topic) => topic.id === id);
 const bookOf = (id: string) => course.find((book) => [...topicsOf(book), book.milestone].some((topic) => topic.id === id))!;
 
 /**
@@ -257,7 +255,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
       finish.replaceChildren(clearedSign(), element("strong", "", ` ${lesson.title} is complete! `));
       if (!next) return;
       const isNewBook = bookOf(next.id) !== book;
-      if (isNewBook) finish.append(`Book ${nextBook!.number}: ${nextBook!.title} is now open. `);
+      if (isNewBook) finish.append(`${nextBook!.label}: ${nextBook!.title} is now open. `);
       const milestone = progress.lockedBy(bookOf(next.id).id);
       if (milestone) return finish.append(`Next up is ${next.title}. Complete ${milestone.title} to continue.`);
       if (!materialOf(next.id)) return finish.append(`Next up is ${next.title}, which we haven't written yet.`);
@@ -302,7 +300,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
 
     /** A game: how it works, then its steps one after another, and at last the game itself. */
     function addProject(game: Project): Contents {
-      const explain = section(top, 2, STEPS.explain, { cleared: () => explainIds(game).every((id) => progress.hasPassed(game, { id })) });
+      const explain = section(top, 2, stepNames.explain, { cleared: () => explainIds(game).every((id) => progress.hasPassed(game, { id })) });
       addBlocks(host, explain, game.explain, game);
       const passed = (i: number) => progress.hasPassed(game, game.steps[i]!);
       const allPassed = () => game.steps.every((_, i) => passed(i));
@@ -345,7 +343,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
     }
 
     function addLesson(lesson: Lesson): Contents {
-      const steps = Object.fromEntries(STEP_NAMES.map((name) => [name, section(top, 2, STEPS[name], { cleared: () => progress.isDone(lesson, name) })])) as Record<StepName, HTMLElement>;
+      const steps = Object.fromEntries(STEP_NAMES.map((name) => [name, section(top, 2, stepNames[name], { cleared: () => progress.isDone(lesson, name) })])) as Record<StepName, HTMLElement>;
       addBlocks(host, steps.explain, lesson.explain);
       for (const task of lesson.examples) addTask(host, section(steps.examples, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
       for (const task of lesson.use) addTask(host, section(steps.use, 3, task.title, { cleared: () => progress.isCleared(lesson, task) }), task);
@@ -504,10 +502,10 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
       save();
       home.onClick();
     });
-    const here = element("span", "", `Book ${book.number}`);
+    const here = element("span", "", book.label);
     here.setAttribute("aria-current", "page");
     crumbs.replaceChildren(back, " / ", here);
-    bookTitle.replaceChildren(element("span", "", `Book ${book.number}: ${book.title}`), element("small", "", `${progress.bookPercent(book.id)}%`));
+    bookTitle.replaceChildren(element("span", "", `${book.label}: ${book.title}`), element("small", "", `${progress.bookPercent(book.id)}%`));
     showFiles(book);
     shelf.replaceChildren(...otherBooks(book));
   }
@@ -525,16 +523,17 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
       return element("li", "", item);
     };
     const folder = (number: string, title: string, about: string, inside: HTMLElement[], kind = "") => {
-      const isOpen = !closedFolders.has(number);
+      const key = `${book.id} ${title}`;
+      const isOpen = !closedFolders.has(key);
       const toggle = element("button", `jq-folder ${kind}`, icon(isOpen ? ChevronDown : ChevronRight), icon(isOpen ? FolderOpen : Folder),
-        element("span", "", `${number} ${title}`), element("small", "", about));
+        element("span", "", `${number} ${title}`.trim()), element("small", "", about));
       toggle.type = "button";
-      toggle.dataset.chapter = number;
+      toggle.dataset.chapter = key;
       toggle.setAttribute("aria-expanded", String(isOpen));
       toggle.addEventListener("click", () => {
-        if (!closedFolders.delete(number)) closedFolders.add(number);
+        if (!closedFolders.delete(key)) closedFolders.add(key);
         showFiles(book);
-        files.querySelector<HTMLElement>(`[data-chapter="${number}"]`)!.focus();
+        files.querySelector<HTMLElement>(`[data-chapter="${key}"]`)!.focus();
       });
       return element("li", "", toggle, ...(isOpen ? [element("ul", "", ...inside)] : []));
     };
@@ -545,7 +544,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
         ...(done ? [icon(CircleCheck, "completed")] : []), element("small", "", !ready ? "soon" : lock ? "" : `${progress.percent(id)}%`));
       if (id === current.lesson.id) item.setAttribute("aria-current", "page");
       item.addEventListener("click", () => open(id));
-      return file(item, `The milestone of this book: ${title}`, !ready || lock !== undefined);
+      return file(item, `The milestone: ${title}`, !ready || lock !== undefined);
     };
 
     files.replaceChildren(
@@ -570,7 +569,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
     const at = course.indexOf(book);
     return ([["Next", course[at + 1]], ["Previous", course[at - 1]]] as const).flatMap(([way, other]) => {
       if (!other) return [];
-      const name = `Book ${other.number}: ${other.title}`;
+      const name = `${other.label}: ${other.title}`;
       const lock = progress.lockedBy(other.id);
       const first = progress.suggested(other.id) ?? topicsOf(other).find(({ id }) => lessons[id]);
       if (lock) return [element("p", "", icon(Lock), ` ${way}: ${name}. Complete ${lock.title} to continue.`)];
@@ -583,7 +582,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
   }
 
   const side = element("nav", "jq-notebook-side", bookTitle, files, shelf);
-  side.setAttribute("aria-label", "Chapters and lessons of this book");
+  side.setAttribute("aria-label", "Lessons");
   // On a narrow screen the files lie over the lesson, so there they start out hidden.
   let narrow: boolean | undefined;
   const fit = () => {

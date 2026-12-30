@@ -139,6 +139,10 @@ default) so the host can plug in its own API. **No personal names, and nothing t
 - 2026-12-30: type checking built for lessons (`studio/src/types/`), and T1 written, also a draft. It is TypeScript 5.9 (`typescript-js` in package.json), the last
   one written in JavaScript, next to TypeScript 7 for this repo's own types. A lesson asks for it with `typed: true`; it is a download of about 1 MB, so
   nothing else may load it. `types` in a task has lines that must be allowed and refused (`docs/LESSONS.md`, Type errors). T2 to T6, F2 and F3 can be written now.
+- 2026-12-30: the owner's new direction, only in the preview until released: one book, **Programming 101**, with the books as its six chapters (`programming101` in
+  `lessons/src/course.ts`; `showDrafts` swaps it into `course`, with the new titles and step names), and steps called Spec, Test cases, Development, Verify. Decisions: CURRICULUM.md, 3.0.
+  A red line always means that the program doesn't run (`lessons/read.ts`, also for type errors and a single `&`); never add warnings. `news.shown` tells if the new version is on.
+  Still to write: the spec boxes, "array" for "list" in the texts, primitive types, "null, undefined and NaN", specs for milestones, checking the learner's own test cases.
 - Shortcuts: write them as on Windows (`Ctrl+Z`, `F1`). `studio/src/keys.ts` shows them as they are on a Mac, in all texts (`rich`) and button hints.
 - **Port 8140 is reserved for the local private-site preview** (8060 and its neighbours belong to other projects):
   `npm run preview:host -- <site folder>` serves the site, with its own `/lab/` page and the copy of the

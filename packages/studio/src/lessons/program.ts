@@ -1,8 +1,8 @@
 import type { Plain } from "@jacquard-engine/lessons";
 import { parse, type Pattern } from "acorn";
 import { transform } from "sucrase";
-import { compile } from "../compile";
 import program from "../generated/program";
+import { read } from "./read";
 import { neededPrograms } from "./share";
 
 export interface Problem {
@@ -26,7 +26,7 @@ export interface ProgramResult {
  * Line numbers stay the same.
  */
 export function prepare(source: string, given: Record<string, Plain> = {}, above: string[] = []): { script: string } | { error: Problem } {
-  const compiled = compile(source);
+  const compiled = read(source);
   if ("error" in compiled) return { error: { message: compiled.error, ...(compiled.line && { line: compiled.line }) } };
 
   let { code } = transform(source, { transforms: ["typescript"], disableESTransforms: true });
@@ -55,7 +55,7 @@ export function prepare(source: string, given: Record<string, Plain> = {}, above
 
   let start = "";
   for (const other of neededPrograms(source, above)) {
-    if ("error" in compile(other)) return { error: { message: "This program needs one of the programs above, and that one has a syntax error. Fix that one first." } };
+    if ("error" in read(other)) return { error: { message: "This program needs one of the programs above, and that one has a syntax error. Fix that one first." } };
     // Each in a function of its own, so that a name can be made again further down.
     start += `${transform(other, { transforms: ["typescript"], disableESTransforms: true }).code}\nreturn (() => {`;
   }

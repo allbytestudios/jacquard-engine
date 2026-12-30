@@ -38,6 +38,11 @@ Every topic is vetted twice:
 - **Write like a person explaining it to someone sitting next to them** (2026-12-29). Read each paragraph aloud. Full, connected sentences
   with "because", "so" and "but", contractions, "you" and "we". No question followed by a fragment, no clipped commands ("Follow it line
   by line."), no "must hold" or "is there already". Say "string", not "a text"; "create a variable", "store", "fix". American spelling.
+- **Work like a professional:** driven by a spec, validated by tests (2026-12-30). Plain sentences lead; the technical spec comes after them, with
+  what each part means. Specs get more technical slowly, over the whole first book.
+- **Concepts first, in any language, then the work in TypeScript** (2026-12-30). We use JavaScript and TypeScript because everything runs in the browser.
+- **A red line always means that the program won't compile, so it doesn't run** (2026-12-30). No other lines and no warnings. Linting comes in a later book.
+- **Say "array", not "list"** (2026-12-30), explained the first time as "a list of values". Older texts still have to follow.
 - **Say what a function gives back** wherever a learner needs it: name every possible value, with quotes when it is a string. Show it in the
   program too, and work out one case in the text before asking for the rest.
 
@@ -88,6 +93,26 @@ column are MIT-licensed exercises or texts to adapt, from Exercism unless marked
 | **1.0 Core concepts** | **Foundation:** 1.1 Intro to data, 1.2 Intro to types, 1.3 Intro to functions, 1.4 Reading and debugging. **Then:** 1.5 Basic design, 1.6 Advanced functions, 1.7 Memory and pointers, 1.8 Advanced data, 1.9 optional extras | 3.1, first part of 3.2 |
 | **2.0 Building well** | The rest of design, programs, several things at once, version control | 3.1-3.3 |
 | **Later, not divided yet** | Algorithms, web, system design, graphics and motion, and anything else we collect | 5 |
+
+**New division, decided by the owner 2026-12-30** (`programming101` in `course.ts`; only in the preview until it is released). It replaces the books
+below. Books are named like college courses: the hundreds are the level, the last digit the topic. The first is **Programming 101**, and its chapters are:
+
+| Chapter | Contains | Milestone |
+|---|---|---|
+| 1 First steps | E1, E2, Q1 to Q4 | Rock, paper, scissors |
+| 2 Data | D1 Strings, D2 Arrays, D3 Arrays of arrays, D4 Objects (data only), D5 | Guess the word |
+| 3 Types and functions | T1 Types, T3, T4, T6; F1, F2, F4, F5 Writing test cases (was F5 and F6) | Guess the number |
+| 4 Interfaces and objects | O1 Maps, T2 Interfaces, F3 The shape of your data, T5; O2 Functions inside objects, B4 Many objects of one kind, O3 Keeping the inside private, O4 Testing from the outside | Battleship |
+| 5 Reading and debugging | R1 to R4 | A broken game to repair |
+| 6 Two larger games | Tic-tac-toe | Snake |
+
+- The steps of a lesson are called **Spec, Test cases, Development, Verify** (were Explain, Examples, Use it, Final test). A lesson opens with a short spec.
+- A milestone gives the spec as numbered requirements, then the steps, then a check of every requirement. The finished game isn't shown before that.
+- Primitive types are named in Q1 and explained in T1. D5 becomes "null, undefined and NaN". T1 gives three questions for choosing a type: what does it
+  mean, what would others expect, how much space does it take.
+- **Programming 201** and up: advanced objects (abstract functions, inheritance, seams, stand-ins, table-driven tests, golden data sets lightly), design.
+  Later: data analysis and data science, linting and coding with others (such as 202 or 203), compiled and interpreted languages in detail.
+- Once chapter 4 is written: an inventory of all topics next to MIT's readings, before planning 201.
 
 **Topics for approval: 1.0.** Status is *proposed*, *approved*, *changed* or *rejected*, and only the owner changes it.
 

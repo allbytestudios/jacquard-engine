@@ -138,10 +138,7 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
       box.showProblem();
       const source = box.code;
       const checking = typed && checkTypes(source, above(), options.types).catch(() => "failed" as const);
-      const result = await runProgram(host.frames, source, signal, above());
-      output.replaceChildren(...printed(result, source));
-      if (result.error && !signal.aborted) box.showProblem(result.error);
-      // The program is done long before the type checker is here for the first time.
+      output.replaceChildren();
       const busy = element("p", "jq-quiet", "Checking the types… The first time, this can take a moment.");
       const later = setTimeout(() => checking && output.append(busy), 400);
       const types = await Promise.race([checking, new Promise<undefined>((resolve) => {
@@ -150,11 +147,22 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
       })]);
       clearTimeout(later);
       busy.remove();
-      if (types === "failed") {
-        if (!signal.aborted) output.append(element("p", "jq-wrong", "We couldn't load the type checker. Check your connection, then run your program again."));
-      } else if (types) {
+      if (types && types !== "failed" && types.problems.length > 0) {
+        // It doesn't compile, so it doesn't run: the same as with a syntax error.
         output.append(...typeErrors(types.problems));
         if (box.code === source) box.showTypes(types.problems);
+        if (check) {
+          output.append(mark(false, "Not yet."));
+          onChecked?.(false, output);
+        }
+        prompt.textContent = `[${host.count()}]:`;
+        return false;
+      }
+      const result = await runProgram(host.frames, source, signal, above());
+      output.append(...printed(result, source));
+      if (result.error && !signal.aborted) box.showProblem(result.error);
+      if (types === "failed") {
+        if (!signal.aborted) output.append(element("p", "jq-wrong", "We couldn't load the type checker. Check your connection, then run your program again."));
       }
       let passed = !result.error;
       if (passed) onRan?.(node);
@@ -397,7 +405,7 @@ function printed({ output, error }: ProgramResult, source: string): HTMLElement[
   const plain = error && explainError(error.message, source.split("\n")[(error.line ?? 0) - 1]);
   return [
     ...(output.length > 0 ? [element("pre", "", output.join("\n"))] : []),
-    ...(error ? [element("pre", "jq-error", `${error.line ? `Line ${error.line}: ` : ""}${error.message}`)] : []),
+    ...(error ? [element("pre", "jq-error", `${error.line ? `Line ${error.line}: ` : ""}${error.message.replaceAll("`", "")}`)] : []),
     ...(plain ? [element("p", "", ...rich(plain))] : []),
   ];
 }

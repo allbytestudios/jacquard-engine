@@ -1,4 +1,4 @@
-import { course } from "./course";
+import { course, programming101 } from "./course";
 import { draftIds } from "./drafts";
 import type { Lesson, Project } from "./lesson";
 import { text } from "./texts/d1-text";
@@ -10,7 +10,7 @@ import { inputsAndResults } from "./texts/f1-inputs-and-results";
 import { scope } from "./texts/f4-scope";
 import { theEditor } from "./texts/e1-the-editor";
 import { theEditorNew } from "./texts/e1-the-editor-new";
-import { mistakes } from "./texts/e2-mistakes";
+import { mistakes, whatCompilingMeans } from "./texts/e2-mistakes";
 import { types } from "./texts/t1-types";
 import { variables } from "./texts/q1-variables";
 import { comparing } from "./texts/q2-comparing";
@@ -19,7 +19,7 @@ import { loops } from "./texts/q4-loops";
 import { guessTheWord } from "./texts/guess-the-word";
 import { rockPaperScissors } from "./texts/rock-paper-scissors";
 
-export { course, topicsOf, type Book, type Chapter, type Milestone, type Topic } from "./course";
+export { course, programming101, topicsOf, type Book, type Chapter, type Milestone, type Topic } from "./course";
 export type * from "./lesson";
 export { glossary } from "./texts/glossary";
 
@@ -36,26 +36,47 @@ export const lessons: ById<Lesson> = byId(allLessons, false);
 /** The released milestones that can be played, by id. After `showDrafts` also the others. */
 export const projects: ById<Project> = byId(allProjects, false);
 
+/** "Mistakes and errors", with what a red line means. */
+const mistakesNew: Lesson = {
+  ...mistakes,
+  explain: mistakes.explain.flatMap((block, i) => (i === 2 ? [block, whatCompilingMeans] : [block])),
+};
+
 /**
  * New versions of released lessons. Visitors keep the old one, and a preview shows this one. Progress is shared, so the
  * programs in the explanation must stay the same and in the same order.
  */
-export const revisions: ById<Lesson> = byId([theEditorNew], false);
+export const revisions: ById<Lesson> = byId([
+  theEditorNew,
+  mistakesNew,
+  { ...text, title: "Strings" },
+  { ...lists, title: "Arrays" },
+  { ...listsOfLists, title: "Arrays of arrays" },
+], false);
+
+/** Whether what isn't released yet is shown: `showDrafts` was called. */
+export const news = { shown: false };
+
+/** What the four steps of a lesson are called. `showDrafts` gives them the names of professional work, which the owner chose on 2026-12-30. */
+export const stepNames = { explain: "Explain", examples: "Examples", use: "Use it", test: "Final test" };
 
 /** What is written but not released yet. For making its pages: a visitor should only see it with the preview on. */
 export const drafts: { lessons: ById<Lesson>; projects: ById<Project> } = { lessons: byId(allLessons, true), projects: byId(allProjects, true) };
 
 const setReady = () => {
-  for (const { milestone } of course) {
+  for (const { milestone } of [...course, ...programming101.chapters]) {
     if (projects[milestone.id]) milestone.ready = true;
     else delete milestone.ready;
   }
 };
 setReady();
 
-/** Adds the drafts and the new versions to `lessons`, `projects` and the course, for as long as the page is open. */
+/** Adds the drafts and the new versions to `lessons` and `projects`, and the new division and names, for as long as the page is open. */
 export function showDrafts(): void {
+  news.shown = true;
   Object.assign(lessons, drafts.lessons, revisions);
   Object.assign(projects, drafts.projects);
+  Object.assign(stepNames, { explain: "Spec", examples: "Test cases", use: "Development", test: "Verify" });
+  course.splice(0, course.length, ...programming101.chapters);
   setReady();
 }

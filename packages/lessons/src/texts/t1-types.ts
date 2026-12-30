@@ -3,7 +3,7 @@ import type { Lesson } from "../lesson";
 
 export const types: Lesson = {
   id: "T1",
-  title: "Types of values, lists and objects",
+  title: "Types",
   goal: "Say which kind of value belongs in a variable, and let the editor find the mistakes.",
   typed: true,
 
@@ -18,13 +18,13 @@ export const types: Lesson = {
       kind: "code", code: "let name: string = \"Ana\";\nlet age: number = 14;\nlet member: boolean = true;\n\nage = 15;\nconsole.log(name, age, member);",
       then: [{ kind: "text", text: "The program does the same as it would without the types. We can still give `age` a new value, because 15 is a number too." }],
     },
-    { kind: "text", text: "Types become useful when something goes wrong. The next program puts a string in a variable that's meant for numbers. You'll see a red line before you even run it. Point at the red line to read what's wrong, and then run the program anyway." },
+    { kind: "text", text: "Types become useful when something goes wrong. The next program puts a string in a variable that's meant for numbers. You'll see a red line before you even run it. Point at the red line to read what's wrong, and see what happens when you try to run the program." },
     {
       kind: "code", code: "let price: number = 5;\nprice = \"seven\";\n\nconsole.log(price * 2);",
       repaired: "let price: number = 5;\nprice = 7;\n\nconsole.log(price * 2);",
-      then: [{ kind: "text", text: "This is called a **type error**. The program still ran, because the types are taken out before a program starts. They're only there to warn you. But the warning was right: `\"seven\" * 2` can't be worked out, so JavaScript printed `NaN`, which stands for \"not a number\".\n\nWithout the type, you would only find out by noticing the strange result. Change `\"seven\"` to `7` and the red line goes away." }],
+      then: [{ kind: "text", text: "That was a **type error**. The code didn't compile, so the program didn't run until you fixed it.\n\nWithout the types, JavaScript would have run it and printed `NaN`, which stands for \"not a number\", because `\"seven\" * 2` can't be worked out. You would only find the mistake by noticing the strange result." }],
     },
-    { kind: "text", text: "You often don't have to write the type yourself. If a variable gets a value right away, TypeScript sees which type it has and remembers it. There's no type in this program, but it still has a red line." },
+    { kind: "text", text: "You often don't have to write the type yourself. If a variable gets a value right away, TypeScript sees which type it has and remembers it. There's no type in this program, but it still has a red line. Give `city` a value that fits, and run it." },
     {
       kind: "code", code: "let city = \"Rome\";\ncity = 5;\n\nconsole.log(city);",
       repaired: "let city = \"Rome\";\ncity = \"Paris\";\n\nconsole.log(city);",
@@ -107,7 +107,7 @@ export const types: Lesson = {
     },
     {
       kind: "write", id: "wrong-value", title: "Follow the red line",
-      text: "This program uses a loop to add up the ages, and the result should be a **number** in `total`. But one of the ages has the wrong type, so the result is wrong too. Find it with the help of the red line, and fix that value.",
+      text: "This program uses a loop to add up the ages, and the result should be a **number** in `total`. But one of the ages has the wrong type, so the program doesn't compile. Find it with the help of the red line, and fix that value.",
       code: "const ages: number[] = [14, \"15\", 16];\nlet total = 0;\n\nfor (const age of ages) {\n  total = total + age;\n}\nconsole.log(total);\n",
       checks: [
         { name: "14, 15 and 16 add up to 45", holds: { total: 45 } },
@@ -181,7 +181,7 @@ export const types: Lesson = {
     [
       {
         kind: "write", id: "repair-prices", title: "Find the mistake", needs: ["Q4", "D2", "D4", "T1"],
-        text: "This program uses a loop to add up the prices, and the result should be a **number** in `total`. But the result is wrong. Find the value with the wrong type and fix it, without changing the type of the list.",
+        text: "This program uses a loop to add up the prices, and the result should be a **number** in `total`. But the program doesn't compile. Find the value with the wrong type and fix it, without changing the type of the list.",
         code: "const items: { name: string; price: number }[] = [\n  { name: \"pen\", price: 2 },\n  { name: \"bag\", price: \"30\" },\n  { name: \"cup\", price: 5 },\n];\nlet total = 0;\n\nfor (const item of items) {\n  total = total + item.price;\n}\nconsole.log(total);\n",
         checks: [
           { name: "2, 30 and 5 add up to 37", holds: { total: 37 } },
@@ -193,7 +193,7 @@ export const types: Lesson = {
       },
       {
         kind: "write", id: "repair-trips", title: "Find the mistake", needs: ["Q4", "D2", "D4", "T1"],
-        text: "This program uses a loop to add up the kilometers, and the result should be a **number** in `distance`. But the result is wrong. Find the value with the wrong type and fix it, without changing the type of the list.",
+        text: "This program uses a loop to add up the kilometers, and the result should be a **number** in `distance`. But the program doesn't compile. Find the value with the wrong type and fix it, without changing the type of the list.",
         code: "const trips: { to: string; km: number }[] = [\n  { to: \"Rome\", km: \"120\" },\n  { to: \"Pisa\", km: 80 },\n  { to: \"Siena\", km: 45 },\n];\nlet distance = 0;\n\nfor (const trip of trips) {\n  distance = distance + trip.km;\n}\nconsole.log(distance);\n",
         checks: [
           { name: "120, 80 and 45 add up to 245", holds: { distance: 245 } },

@@ -14,6 +14,8 @@ export function explainError(message: string, line = ""): string | undefined {
     if (!list) return `\`${owner}\` is \`${nothing}\` here, which means it has no value. That's why ${action}.`;
     return `\`${owner}\` is \`${nothing}\` here: \`${list}\` exists, but it doesn't have a value at that position. That's why ${action}.`;
   }
+  // `not (a > 1)` reads as calling a function.
+  if (message === "not is not defined") return 'To say "not", JavaScript and TypeScript use `!`, like C, C++, Java and C#. The word `not` comes from other languages, such as Python.';
   found = message.match(/^(.+) is not defined$/);
   if (found) return `There's no variable named \`${found[1]}\` here. Check that you spelled it the same way everywhere, and that a line above creates it with \`const\` or \`let\`.`;
   found = message.match(/^Cannot access '(.+)' before initialization$/);
