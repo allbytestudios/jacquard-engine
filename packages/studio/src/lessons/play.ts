@@ -1,42 +1,19 @@
-// Playing rock, paper, scissors with the learner's own program, and the stand-ins for its buttons while it is being built.
-import type { ProjectCheck } from "@jacquard-engine/lessons";
+// Playing a milestone's game with the learner's own program. What differs from game to game is in tables.ts.
 import { parse } from "acorn";
-import { Hand, HandFist, Play, Scissors } from "lucide";
+import { Play } from "lucide";
 import { transform } from "sucrase";
 import { compile } from "../compile";
-import { button, element, icon } from "../ui";
+import { button, element } from "../ui";
 import { explainError } from "./errors";
 import type { Problem } from "./program";
 import { rich } from "./rich";
+import { boards } from "./tables";
 
-/** How long the program may take between two choices, before it is taken to be stuck in a loop. */
+/** How long the program may take between two turns, before it is taken to be stuck in a loop. */
 const LIMIT_MS = 3000;
 
-const CHOICES = { rock: HandFist, paper: Hand, scissors: Scissors };
-type Choice = keyof typeof CHOICES;
-const isChoice = (value: unknown): value is Choice => typeof value === "string" && Object.hasOwn(CHOICES, value);
-
-/**
- * The game's own functions as a program that goes above the learner's. Every choice is fixed beforehand, and asking for
- * more of them is an error: that is how a loop that goes on too long is noticed.
- */
-export const fixedRounds = (rounds: ProjectCheck["rounds"]) => `const { playerChooses, computerChooses, showRound } = (() => {
-  const rounds = ${JSON.stringify(rounds)};
-  const turns = [0, 0];
-  const last = ["", ""];
-  const choose = (who) => {
-    if (turns[who] === rounds.length) throw new Error("Your program asked for another choice, but the game should be over by now.");
-    return (last[who] = rounds[turns[who]++][who]);
-  };
-  return {
-    playerChooses: () => choose(0),
-    computerChooses: () => choose(1),
-    showRound: (result, player, computer) => console.log(last[0] + " against " + last[1] + ": " + (result === "" ? "(no result yet)" : result) + ", " + player + " to " + computer),
-  };
-})();`;
-
-/** Turns the learner's program into one that waits: `playerChooses()` becomes `(await playerChooses())`. */
-export function waiting(source: string): { code: string } | { error: Problem } {
+/** Turns the learner's program into one that waits: with `asks` "playerChooses", `playerChooses()` becomes `(await playerChooses())`. */
+export function waiting(source: string, asks: string): { code: string } | { error: Problem } {
   const compiled = compile(source);
   if ("error" in compiled) return { error: { message: compiled.error, ...(compiled.line && { line: compiled.line }) } };
   let { code } = transform(source, { transforms: ["typescript"], disableESTransforms: true });
@@ -45,7 +22,7 @@ export function waiting(source: string): { code: string } | { error: Problem } {
   const visit = (node: any, inside: boolean): void => {
     if (Array.isArray(node)) return node.forEach((item) => visit(item, inside));
     if (typeof node?.type !== "string") return;
-    if (node.type === "CallExpression" && node.callee.name === "playerChooses") {
+    if (node.type === "CallExpression" && node.callee.name === asks) {
       calls.push(node);
       inFunction ||= inside;
     }
@@ -53,22 +30,17 @@ export function waiting(source: string): { code: string } | { error: Problem } {
     for (const value of Object.values(node)) if (typeof value === "object") visit(value, within);
   };
   visit(parse(code, { ecmaVersion: "latest", sourceType: "module" }).body, false);
-  if (inFunction) return { error: { message: "In this game, you can't use `playerChooses()` inside a function of your own." } };
+  if (inFunction) return { error: { message: `In this game, you can't use \`${asks}()\` inside a function of your own.` } };
   for (const { start, end } of calls.sort((a, b) => b.start - a.start)) code = `${code.slice(0, start)}(await ${code.slice(start, end)})${code.slice(end)}`;
   return { code };
 }
 
-const workerCode = (code: string) => `const __send = postMessage.bind(self);
+const workerCode = (functions: string, code: string) => `const __send = postMessage.bind(self);
 let __next = () => {};
 onmessage = (event) => __next(event.data);
 console.log = () => {};
-const playerChooses = () => new Promise((resolve) => { __next = resolve; __send({ kind: "ask" }); });
-const computerChooses = () => {
-  const choice = ["rock", "paper", "scissors"][Math.floor(Math.random() * 3)];
-  __send({ kind: "computer", choice });
-  return choice;
-};
-const showRound = (result, player, computer) => __send({ kind: "round", result: String(result), player: Number(player), computer: Number(computer) });
+const __ask = () => new Promise((resolve) => { __next = resolve; __send({ kind: "ask" }); });
+${functions}
 (async () => { "use strict"; {${code}
 } })().then(() => __send({ kind: "end" }), (error) => __send({ kind: "error", message: String(error?.message ?? error) }));`;
 
@@ -90,38 +62,20 @@ export interface Table {
   destroy(): void;
 }
 
-/** The game itself: buttons for the player, both choices, the points, and what the learner's program says about each round. */
-export function mountTable(frames: HTMLElement, code: () => string): Table {
+/** The game itself, played with the learner's program: what is on the table, what it says, and Play. */
+export function mountTable(frames: HTMLElement, game: string, code: () => string): Table {
   let stop = () => {};
-  let choose = (_: Choice) => {};
-
-  const score = element("p", "jq-table-score");
-  const hands = element("div", "jq-table-hands");
+  let choose = (_: string) => {};
+  const board = boards[game]!((value) => choose(value));
   const says = element("p", "jq-table-says");
   says.setAttribute("role", "status");
-  const buttons = (Object.keys(CHOICES) as Choice[]).map((choice) => {
-    const item = element("button", "jq-table-choice", icon(CHOICES[choice]), choice);
-    item.type = "button";
-    item.disabled = true;
-    item.addEventListener("click", () => choose(choice));
-    return item;
-  });
   const start = button({ icon: Play, label: "Play", hint: "Play with your own program", variant: "brand", onClick: begin });
-  const node = element("div", "jq-table", score, hands, says, element("div", "jq-table-choices", ...buttons), start);
-
-  const allow = (canChoose: boolean) => {
-    for (const item of buttons) item.disabled = !canChoose;
-  };
-  const showScore = (player: number, computer: number) => (score.textContent = `You ${player} : ${computer} Computer`);
-  const hand = (who: string, choice?: Choice) =>
-    element("div", "", element("span", "jq-quiet", who), ...(choice ? [icon(CHOICES[choice]), choice] : [element("span", "jq-table-empty", "?")]));
-  const showHands = (player?: Choice, computer?: Choice) => hands.replaceChildren(hand("You", player), hand("Computer", computer));
+  const node = element("div", "jq-table", ...board.top, says, board.bottom, start);
 
   function begin(): void {
     stop();
-    showScore(0, 0);
-    showHands();
-    const program = waiting(code());
+    board.reset();
+    const program = waiting(code(), board.asks);
     const fail = ({ message, line }: Problem) => {
       stop();
       says.replaceChildren(...rich(`Your program stopped${line ? ` at line ${line}` : ""}: ${explainError(message) ?? message}`));
@@ -134,9 +88,6 @@ export function mountTable(frames: HTMLElement, code: () => string): Table {
     frame.hidden = true;
     frame.srcdoc = PAGE;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let mine: Choice | undefined;
-    let its: Choice | undefined;
-    let points: [number, number] = [0, 0];
     let asking = false;
     const watch = () => {
       clearTimeout(timer);
@@ -147,41 +98,35 @@ export function mountTable(frames: HTMLElement, code: () => string): Table {
       if (source !== frame.contentWindow || typeof data !== "object" || data === null) return;
       if (data.kind === "ready") {
         watch();
-        frame.contentWindow!.postMessage(workerCode(program.code), "*");
+        frame.contentWindow!.postMessage(workerCode(board.functions, program.code), "*");
       } else if (data.kind === "ask") {
         clearTimeout(timer);
         asking = true;
-        if (!says.textContent) says.textContent = "Make your choice.";
-        allow(true);
-      } else if (data.kind === "computer" && isChoice(data.choice)) {
-        its = data.choice;
-      } else if (data.kind === "round" && typeof data.result === "string") {
-        points = [Number(data.player), Number(data.computer)];
-        showHands(mine, its);
-        showScore(...points);
-        says.textContent = data.result.slice(0, 100);
+        if (!says.textContent) says.textContent = board.prompt;
+        board.allow(true);
       } else if (data.kind === "end") {
         stop();
-        const [player, computer] = points;
-        says.textContent = player === computer ? "The game is over." : player > computer ? "The game is over. You win!" : "The game is over. The computer wins.";
+        says.textContent = board.over();
         start.lastChild!.textContent = "Play again";
       } else if (data.kind === "error") {
         fail({ message: String(data.message).slice(0, 300) });
+      } else {
+        const text = board.show(data);
+        if (text !== undefined) says.textContent = text;
       }
     };
-    choose = (choice) => {
+    choose = (value) => {
       if (!asking) return;
       asking = false;
-      allow(false);
-      mine = choice;
+      board.allow(false);
       watch();
-      frame.contentWindow!.postMessage(choice, "*");
+      frame.contentWindow!.postMessage(value, "*");
     };
     stop = () => {
       clearTimeout(timer);
       removeEventListener("message", listen);
       frame.remove(); // the worker stops with it, even when it is stuck
-      allow(false);
+      board.allow(false);
       stop = () => {};
     };
     says.textContent = "";
@@ -190,8 +135,7 @@ export function mountTable(frames: HTMLElement, code: () => string): Table {
     frames.append(frame);
   }
 
-  showScore(0, 0);
-  showHands();
+  board.reset();
   says.textContent = "Press Play to run your own program from step 4.";
   return { node, destroy: () => stop() };
 }

@@ -10,7 +10,7 @@ For whoever builds the pages. What is taught, and why, is in [CURRICULUM.md](CUR
 | Lesson texts and tasks | `packages/lessons` | Curriculum side |
 | Running and checking code, progress | `packages/studio/src/lessons` | Curriculum side |
 | Saving progress in the browser, and who is learning | `packages/studio/src/lessons` | Curriculum side |
-| The website: hosting, pages, layout, navigation | [jacquardacademy.com](https://jacquardacademy.com), in its own repository (planned) | App. Ward reviews |
+| The website: hosting, pages, layout, navigation | [jacquardacademy.com](https://jacquardacademy.com), in its own repository | App. Ward reviews |
 
 The lessons know nothing about screens, and the pages know nothing about how code is checked. If a page needs
 something that isn't here, ask for it rather than working around it: other pages will need it too.
@@ -88,13 +88,14 @@ word and sign. The learner right-clicks something, presses F1 or uses "What's th
   what is completed: only the final test does.
 - `progress.suggested()` is the one topic to put forward, and `progress.suggested(bookId)` the one within a chapter.
 - `progress.nextStep(lesson)` is the first step that isn't done: where to land when someone comes back to a lesson.
-- Keep it short (the owner's choice): a chapter's card has its number, name and progress, and a game's card only its name.
+- Keep it short (the owner's choice): a chapter's card has its number, name and progress. A game's card has its name, and may also
+  have a picture of the finished game and the concepts it uses (changed 2026-12-29; it was only the name).
   A click goes straight to the next step. The chapter's topics are listed there, not on the cards.
 - `course` is the list of books: `id`, `number`, `title`, `chapters` (each with `number`, `title` and `topics`) and `milestone`,
   which is the last chapter. `topicsOf(book)` gives all its lessons.
 - Numbers are like versions: Book 3.0, Chapter 3.2, lesson 3.2.4. They are only for showing. Ids stay the same, for addresses and progress.
 - `projects[id]` is a milestone that can be played (`milestone.ready`). It opens in the notebook as a lesson does, under its own id:
-  `mountNotebook(parent, "rock-paper-scissors", ...)`. `progress.status(id)` and `progress.percent(id)` work for it too (its steps that work).
+  `mountNotebook(parent, "rock-paper-scissors", ...)`. `guess-the-word` is the second one. `progress.status(id)` and `progress.percent(id)` work for it too (its steps that work).
   The notebook completes it by itself when all its steps work.
 - A book opens when the milestones before it are completed: `progress.isUnlocked(bookId)`. `progress.lockedBy(bookId)` is the
   milestone to name on a locked card, which still shows its title. A milestone locks what follows even
@@ -134,6 +135,22 @@ A host that wants to save elsewhere can pass its own `{ load(), save(id, topic) 
 ## Trying it
 
 `npm run dev`, then open `#lesson/D2`: the same notebook, without the website around it.
+
+## Lessons that aren't released yet
+
+New lessons and milestones go to the public site hidden, so that the owner can check them there first. This is the feature flag:
+
+| To | Do this |
+|---|---|
+| See them | Open the site with `?preview=on`. That browser remembers it, shows a bar on top, and opens every book without changing progress |
+| Stop | `?preview=off`, or "Turn off" in the bar |
+| Release one | Take its id out of `packages/lessons/src/drafts.ts`, then commit, change the site's pin and deploy |
+
+- A page calls `openPreview()` before it looks at the lessons. Until then `lessons`, `projects` and `milestone.ready` only have what is released.
+  `drafts` has the rest, for making the pages.
+- It hides, it doesn't protect: anyone who knows the address can turn it on, and the texts are in the public code. Nothing secret belongs in a draft.
+- It only covers whole lessons and milestones. Changes to released lessons, the notebook or the site are public as soon as they are deployed.
+- The playground always shows everything.
 
 ## Trying unfinished work on the website, without a commit
 

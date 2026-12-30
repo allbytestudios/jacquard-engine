@@ -32,7 +32,7 @@ learn-by-coding, Phaser's openness), all running in a browser tab. The education
 | First game | **Tic-tac-toe.** Expand to more games later. |
 | Multiplayer | Depends on the game; decide per game (turn-based fits easily, real-time needs a live connection). |
 | Assets | A general **asset manager** is planned (default assets make every game playable; users can upload replacements for graphics, sound effects and background music). **Postponed**: v1 uses stock/procedural assets only, but everything loads through the `assets` package by name so replacements can slot in later. |
-| Website | **Its own standalone site**, jacquardacademy.com (decided 2026-12-29, not live yet), in its own repo, which pins one commit of this one. App builds and hosts it, Ward reviews, and this repo owns the content (`docs/LESSONS.md`). **No server accounts**: progress stays in the browser (IndexedDB). Names are optional and only separate people who share a device. |
+| Website | **Its own standalone site**, jacquardacademy.com (decided 2026-12-29, live since that day), in its own repo, which pins one commit of this one. App builds and hosts it, Ward reviews, and this repo owns the content (`docs/LESSONS.md`). **No server accounts**: progress stays in the browser (IndexedDB). Names are optional and only separate people who share a device. |
 | License | **MIT.** |
 | Repo | `allbytestudios/jacquard-engine` (public). npm names `@jacquard-engine/*` (plain `jacquard` is taken on npm; "Jacquard by Google" is a smart-fabric trademark, hence the full name "Jacquard Engine"). |
 
@@ -131,8 +131,13 @@ default) so the host can plug in its own API. **No personal names, and nothing t
   locks the books after it. First steps is the first book, with six lessons (E1, E2, Q1 to Q4). Programs in Explain share variables
   (`studio/src/lessons/share.ts`): nothing stays in memory, a run brings along the programs above that it needs. Books, chapters and lessons are numbered like versions (1.0, 1.1, 1.1.3).
   The first milestone is built: Rock, paper, scissors (`lessons/play.ts` has the game, `Project` in `lesson.ts` is its shape). Each step starts from the learner's
-  own program, checks fix every choice, and when playing, `playerChooses()` waits for a button. Book 2.0 has its five lessons; its game, Guess the word, needs a plan the owner agrees to.
+  own program, checks fix every choice, and when playing, `playerChooses()` waits for a button. Book 2.0 has its five lessons and its game, Guess the word. What differs per game (its functions, its table) is in `studio/src/lessons/tables.ts`; `play.ts` runs any of them.
   All texts follow the writing style in CURRICULUM.md, section 1. The milestones and their places are in CURRICULUM.md, section 3.0.
+- 2026-12-29: the owner checks new lessons on the live site before they are released. `packages/lessons/src/drafts.ts` lists what is unreleased; it only
+  shows with `?preview=on`. New lessons and milestones start in that list, and only the owner decides what leaves it. F1 (inputs and results) and F4 (scope)
+  are written and wait there, with Guess the word. The rest of Book 3.0 needs new parts first: a type checker that runs in the browser for T1 to T6, F2 and F3,
+  and a way to check the learner's own tests for F5 and F6.
+- Shortcuts: write them as on Windows (`Ctrl+Z`, `F1`). `studio/src/keys.ts` shows them as they are on a Mac, in all texts (`rich`) and button hints.
 - **Port 8140 is reserved for the local private-site preview** (8060 and its neighbours belong to other projects):
   `npm run preview:host -- <site folder>` serves the site, with its own `/lab/` page and the copy of the
   studio it ships, and this repo's playground at `/playground/`. This computer only. `/api` is refused, so it never touches live data.

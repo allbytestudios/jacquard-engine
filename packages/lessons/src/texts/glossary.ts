@@ -68,6 +68,7 @@ export const glossary: Record<string, GlossaryEntry> = {
   "block {": { title: "{ } groups lines together", what: "The lines inside the curly braces belong together, like all the lines that a loop repeats." },
   "object {": { title: "{ } creates an object", what: "Holds values that belong together, and gives each one a name.", example: "const book = { title: \"Dune\", pages: 412 };", topic: "D4" },
   "call (": { title: "( ) uses a function", what: "Parentheses after a name run that function. If the function needs any values, you write them inside.", example: "console.log(\"Hello\");" },
+  "input (": { title: "( ) names the inputs", what: "After the name of a new function, the parentheses contain its inputs, with commas between them. They get their values when you call the function. If there's nothing inside, the function doesn't need any.", example: "function add(a, b) {\n  return a + b;\n}", topic: "F1" },
   "group (": { title: "( )", what: "After `if`, `for` or `while`, the parentheses contain the condition. In a calculation, they show what to work out first.", example: "(2 + 3) * 4 // 20" },
   "?": { title: "? :", what: "Picks one of two values. Write a question before the `?`. If the answer is true, you get the value after the `?`. If it's false, you get the one after the `:`.", example: "const word = points === 1 ? \"point\" : \"points\";", topic: "Q3" },
   "case :": { title: ":", what: "Goes after `case` or `default` in a `switch`. The code to run comes after it.", topic: "Q3" },

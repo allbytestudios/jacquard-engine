@@ -3,7 +3,7 @@ import { element } from "../ui";
 import { mountCodeBox, type CodeBox, type ProgramAbove } from "./code-box";
 import { changeId, explainIds, type LessonProgress } from "./progress";
 import { explainError } from "./errors";
-import { fixedRounds } from "./play";
+import { fixedGame } from "./tables";
 import { rich } from "./rich";
 import type { ProgramResult } from "./program";
 import { checkChange, checkChoice, checkPrediction, checkProgram, runProgram, type TaskResult } from "./run";
@@ -66,7 +66,7 @@ export function addBlocks(host: CellHost, parent: HTMLElement, blocks: Block[], 
     texts = [];
   };
   const ids = explainIds(host.lesson);
-  const boxes: ProgramAbove[] = game ? [{ code: fixedRounds(game.sample) }] : [];
+  const boxes: ProgramAbove[] = game ? [{ code: fixedGame(game.sample) }] : [];
   blocks.forEach((block) => {
     if (block.kind !== "code") return void texts.push(block.kind === "text" ? block.text : drawList(block.name, block.items));
     flush();
@@ -212,8 +212,8 @@ export function addStep(host: CellHost, parent: HTMLElement, game: Project, step
   return addProgram(host, parent, {
     id: step.id, code, label: `Your code for ${step.title}`, hints: step.hints, solution: step.solution,
     names: game.names,
-    above: () => [{ code: fixedRounds(step.checks[0]!.rounds) }],
-    check: (source, signal) => checkProgram(host.frames, step, (tried = source), signal, ({ rounds }) => [fixedRounds(rounds)]),
+    above: () => [{ code: fixedGame(step.checks[0]!) }],
+    check: (source, signal) => checkProgram(host.frames, step, (tried = source), signal, (check) => [fixedGame(check)]),
     onChecked(passed) {
       host.progress.record(host.lesson, step, passed);
       if (passed) onPassed(tried);

@@ -52,7 +52,7 @@ function explainNode(code: string, node: SyntaxNode, above: string[], names: Nam
     case "Equals": return glossary["set ="];
     case "[": case "]": return glossary[parent === "MemberExpression" ? "position [" : "list ["];
     case "{": case "}": return glossary[parent.startsWith("Object") ? "object {" : "block {"];
-    case "(": case ")": return glossary[parent === "ArgList" ? "call (" : "group ("];
+    case "(": case ")": return glossary[parent === "ArgList" ? "call (" : parent === "ParamList" ? "input (" : "group ("];
     case ";": return glossary[parent === "ForSpec" || node.parent?.parent?.name === "ForSpec" ? "in-between ;" : "end ;"];
     case "for": return glossary[node.parent?.getChild("ForOfSpec") ? "for of" : "for"];
     case ":": return parent === "Property" ? glossary["property :"] : parent.endsWith("Label") ? glossary["case :"] : parent === "ConditionalExpression" ? glossary["?"] : undefined;
@@ -90,6 +90,10 @@ function explainName(code: string, name: string): GlossaryEntry | undefined {
   if (spec.name === "ForOfSpec") {
     const list = textOf(spec.getChild("of")?.nextSibling);
     return { title: name, what: `${kind}. In each round of the loop, it's the next value of \`${list}\`.`, topic: "Q4" };
+  }
+  if (spec.name === "FunctionDeclaration") return { title: name, what: `${kind} for a function. It's created on line ${line(made.from)}, and its lines only run when the function is called.`, topic: "F1" };
+  if (spec.name === "ParamList" && spec.parent?.name === "FunctionDeclaration") {
+    return { title: name, what: `${kind} for an input of the function \`${textOf(spec.parent.getChild("VariableDefinition"))}\`. It gets its value when that function is called.`, topic: "F1" };
   }
   if (spec.name !== "VariableDeclaration") return { title: name, what: `${kind}, on line ${line(made.from)}.` };
   const equals = made.nextSibling?.name === "Equals" ? made.nextSibling : made.nextSibling?.nextSibling;

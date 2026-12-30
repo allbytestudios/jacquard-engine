@@ -27,7 +27,10 @@
   border-bottom: 1px solid var(--wa-color-surface-border);
   background: var(--wa-color-surface-raised);
 }
-.jq-title { flex: 1; margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+/* The title gives way first, so that the bar stays one line when the buttons for stepping appear, and the game keeps its size. */
+.jq-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.jq-bar > :not(.jq-title) { flex: none; }
+@media (max-width: 1150px) { .jq-bar { flex-wrap: wrap; } }
 .jq-controls { display: none; border-radius: 6px; background: var(--wa-color-surface-lowered); }
 .jq-studio[data-paused] .jq-controls { display: flex; }
 
@@ -383,3 +386,9 @@
 .jq-table-choice:hover:enabled { border-color: #61afef; }
 .jq-table-choice:disabled { opacity: 0.5; cursor: default; }
 .jq-table-choice svg { width: 28px; height: 28px; }
+.jq-table .jq-table-word { min-height: 1.4em; font-family: var(--wa-font-family-code); font-size: 32px; letter-spacing: 0.3em; text-indent: 0.3em; overflow-wrap: anywhere; }
+.jq-table-letters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 16px; }
+.jq-table-letter { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 6px; background: #282c34; color: inherit; font: inherit; cursor: pointer; }
+.jq-table-letter:hover:enabled { border-color: #61afef; }
+.jq-table-letter:disabled { opacity: 0.5; cursor: default; }
+.jq-table-letter[data-right] { border-color: #98c379; color: #98c379; opacity: 1; }

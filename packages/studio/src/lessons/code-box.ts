@@ -166,7 +166,7 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
     if (found) return show(found);
     popup.node.setAttribute("aria-label", "Nothing to explain here");
     popup.node.replaceChildren(header("What's this?"),
-      element("p", "", "Click a word or symbol in the code first, then press this button or F1. You can also just right-click it."));
+      element("p", "", ...rich("Click a word or symbol in the code first, then press this button or F1. You can also just right-click it.")));
     popup.showAt(spot(head));
   }
 

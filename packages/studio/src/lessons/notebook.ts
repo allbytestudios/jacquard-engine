@@ -309,7 +309,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
       const bodies = game.steps.map(({ title }, i) => section(top, 2, title, { cleared: () => passed(i) }));
       const play = section(top, 2, "Play");
       const last = game.steps.at(-1)!;
-      const table = mountTable(frames, () => work.get(last.id)!.box!.code);
+      const table = mountTable(frames, game.id, () => work.get(last.id)!.box!.code);
       const work = new Map<string, Cell>();
       /** Each step starts from the learner's own program, as it was when the step before it worked. */
       const startId = (i: number) => `${game.steps[i]!.id}-start`;

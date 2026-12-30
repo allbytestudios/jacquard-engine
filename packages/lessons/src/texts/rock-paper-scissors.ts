@@ -53,7 +53,7 @@ export const rockPaperScissors: Project = {
   title: "Rock, paper, scissors",
   goal: "Write the rules of the game step by step, and then play it.",
   code: start,
-  sample: [["rock", "scissors"]],
+  sample: { rounds: [["rock", "scissors"]] },
 
   names: {
     playerChooses: { title: "playerChooses", what: "This comes with the game. It gives you the player's choice as a string: `\"rock\"`, `\"paper\"` or `\"scissors\"`. In the finished game, it waits until you press a button." },

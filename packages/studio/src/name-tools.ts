@@ -4,6 +4,7 @@ import type { Extension, Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { glossary } from "@jacquard-engine/lessons";
 import { X } from "lucide";
+import { followsName } from "./keys";
 import { createPopup } from "./guide/popup";
 import { findName, freeNames, shapeBefore, type CodeFile, type FoundName, type NamePlace } from "./names";
 import { button, element } from "./ui";
@@ -62,9 +63,9 @@ export function nameTools({ path, files, goTo, above, goAbove }: NameToolsOption
       this.marks = Decoration.set(places.map(({ from, to }): Range<Decoration> => USE.range(from, to)), true);
     }
 
-    /** While Ctrl is held, the name under the mouse looks like a link. */
+    /** While Ctrl (or Cmd) is held, the name under the mouse looks like a link. */
     hover(event: MouseEvent | KeyboardEvent) {
-      const at = "clientX" in event && (event.ctrlKey || event.metaKey) ? this.view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
+      const at = "clientX" in event && followsName(event) ? this.view.posAtCoords({ x: event.clientX, y: event.clientY }) : null;
       const found = at === null ? undefined : findName(files(), path, at);
       const link = found && [found.made, ...found.uses].find((place) => place.path === path && place.from <= at! && at! <= place.to);
       if (link?.from === this.link?.from) return;
@@ -119,14 +120,14 @@ export function nameTools({ path, files, goTo, above, goAbove }: NameToolsOption
     decorations: (value) => value.decorations,
     eventHandlers: {
       mousedown(event, view) {
-        if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false;
+        if (event.button !== 0 || !followsName(event)) return false;
         const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
         if (at === null || !(findName(files(), path, at) ?? wayUp(view, at))) return false;
         event.preventDefault();
         return true; // a click follows; the cursor stays where it is until then
       },
       click(event, view) {
-        if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false;
+        if (event.button !== 0 || !followsName(event)) return false;
         const at = view.posAtCoords({ x: event.clientX, y: event.clientY });
         return at !== null && this.follow(at);
       },

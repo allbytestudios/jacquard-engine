@@ -1,9 +1,10 @@
+import { keys } from "../keys";
 import { element } from "../ui";
 
-/** Shows `code` and **bold** in a text as such. */
+/** Shows `code` and **bold** in a text as such, and shortcuts as they are on this computer. */
 export function rich(text: string): Node[] {
   return text.split(/(`[^`]*`|\*\*[^*]+\*\*)/).filter(Boolean).map((part) => {
-    if (part.startsWith("**")) return element("strong", "", part.slice(2, -2));
-    return part.startsWith("`") ? element("code", "", part.slice(1, -1)) : document.createTextNode(part);
+    if (part.startsWith("**")) return element("strong", "", keys(part.slice(2, -2)));
+    return part.startsWith("`") ? element("code", "", part.slice(1, -1)) : document.createTextNode(keys(part));
   });
 }

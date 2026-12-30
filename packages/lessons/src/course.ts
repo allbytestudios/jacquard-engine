@@ -19,7 +19,7 @@ export interface Chapter {
 export interface Milestone extends Topic {
   /** The number of its chapter. */
   chapter: string;
-  /** It can be played. It locks what follows either way. */
+  /** It can be played: filled in by `index.ts`, from the games that are written and released. It locks what follows either way. */
   ready?: true;
 }
 
@@ -36,7 +36,7 @@ export interface Book {
 
 type Entry = [id: string, title: string];
 
-function book(id: number, title: string, chapters: Record<string, Entry[]>, [game, name, ready]: [...Entry, ready?: true]): Book {
+function book(id: number, title: string, chapters: Record<string, Entry[]>, [game, name]: Entry): Book {
   const last = `${id}.${Object.keys(chapters).length + 1}`;
   return {
     id: String(id), number: `${id}.0`, title,
@@ -44,7 +44,7 @@ function book(id: number, title: string, chapters: Record<string, Entry[]>, [gam
       number: `${id}.${i + 1}`, title: text,
       topics: entries.map(([topic, about], j) => ({ id: topic, title: about, number: `${id}.${i + 1}.${j + 1}` })),
     })),
-    milestone: { id: game, title: name, chapter: last, number: `${last}.1`, ...(ready && { ready }) },
+    milestone: { id: game, title: name, chapter: last, number: `${last}.1` },
   };
 }
 
@@ -58,7 +58,7 @@ export const course: Book[] = [
       ["Q3", "if, switch and ? :"],
       ["Q4", "Loops"],
     ],
-  }, ["rock-paper-scissors", "Rock, paper, scissors", true]),
+  }, ["rock-paper-scissors", "Rock, paper, scissors"]),
   book(2, "Intro to data", {
     "Intro to data": [
       ["D1", "Text"],

@@ -118,6 +118,10 @@ Tic-tac-toe comes after 1.8, in a later book.
 | 3.0 Types and functions | group 1.2, group 1.3 | Guess the number |
 | 4.0 Reading and debugging | group 1.4 | Battleship |
 
+**Guess the word,** built (`lessons/src/texts/guess-the-word.ts`), plan agreed with the owner 2026-12-29. The word list, the random pick and the letter
+buttons are given. Four steps: show the word with `_`, count the wrong guesses (8 lose the game), decide `"won"`, `"lost"` or `null`, and the loop. Every
+step and the starting program say exactly what the given parts give, which the owner asked for after the first game.
+
 **Rock, paper, scissors,** built (`lessons/src/texts/rock-paper-scissors.ts`), starting point agreed with the owner 2026-12-29. The buttons, the pictures and the computer's random choice
 are given. The learner writes the rules in four steps, each with its own check: the same choice is a draw; who wins when they
 differ; a point for the winner; play on until someone has 3 points. Then they play it. It uses only what First steps teaches, so

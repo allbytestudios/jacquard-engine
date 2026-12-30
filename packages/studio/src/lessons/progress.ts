@@ -1,4 +1,5 @@
 import { course, lessons, projects, topicsOf, type Lesson, type Milestone, type Task, type Topic } from "@jacquard-engine/lessons";
+import { isPreviewing } from "./preview";
 import { lockedBy } from "./unlock";
 
 export type TopicStatus = "not started" | "in progress" | "completed";
@@ -140,8 +141,9 @@ export class LessonProgress {
     return open.find(({ id }) => this.status(id) === "in progress") ?? open[0];
   }
 
-  /** The milestone that opens this book, while it is still locked. */
+  /** The milestone that opens this book, while it is still locked. In a preview nothing is locked. */
   lockedBy(bookId: string): Milestone | undefined {
+    if (isPreviewing()) return undefined;
     return lockedBy(course, bookId, (id) => this.isMilestoneDone(id));
   }
 

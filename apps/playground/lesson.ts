@@ -1,5 +1,7 @@
 // A page for trying a lesson while writing it. See docs/LESSONS.md.
-import { course, Device, LessonProgress, lessons, mountNotebook, projects, type StepName } from "@jacquard-engine/studio";
+import { course, Device, LessonProgress, lessons, mountNotebook, projects, showDrafts, type StepName } from "@jacquard-engine/studio";
+
+showDrafts(); // here you see everything that is written; the public site only shows it with ?preview=on
 
 export async function unlockAll(): Promise<void> {
   const progress = await LessonProgress.open((await Device.open()).progress());

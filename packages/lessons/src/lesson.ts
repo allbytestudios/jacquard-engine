@@ -114,10 +114,11 @@ export interface Lesson {
   more: { examples: PredictTask[]; practice: WriteTask[]; links: { title: string; url: string }[] };
 }
 
-/** A check on a game, with what the player and the computer choose in each round. So it never depends on chance. */
-export interface ProjectCheck extends ProgramCheck {
-  rounds: [player: string, computer: string][];
-}
+/** What a game's own functions give, picked beforehand, so that nothing depends on chance: the choices in each round, or the word and the guesses. */
+export type Picks = { rounds: [player: string, computer: string][] } | { word: string; guesses: string[] };
+
+/** A check on a game. */
+export type ProjectCheck = ProgramCheck & Picks;
 
 /** One step of a game. It goes on with the learner's own program from the step before. */
 export interface ProjectStep extends Omit<WriteTask, "kind" | "code" | "checks"> {
@@ -133,8 +134,8 @@ export interface Project {
   explain: Block[];
   /** The program the first step starts from. */
   code: string;
-  /** What is chosen when a program in `explain` runs. */
-  sample: ProjectCheck["rounds"];
+  /** What is picked when a program in `explain` runs. */
+  sample: Picks;
   /** What the game itself gives the program to use. */
   names: Record<string, GlossaryEntry>;
   steps: ProjectStep[];

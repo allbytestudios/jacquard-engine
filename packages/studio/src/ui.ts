@@ -4,6 +4,7 @@ import "@awesome.me/webawesome/dist/components/button/button.js";
 import "@awesome.me/webawesome/dist/components/dialog/dialog.js";
 import type WaButton from "@awesome.me/webawesome/dist/components/button/button.js";
 import { CircleCheck, createElement, type IconNode } from "lucide";
+import { keys } from "./keys";
 import "./studio.css";
 
 export function element<K extends keyof HTMLElementTagNameMap>(
@@ -46,7 +47,7 @@ export function button({ icon: node, label, hint, iconOnly, variant = "neutral",
   item.size = "s";
   item.variant = variant;
   item.appearance = iconOnly ? "plain" : "filled";
-  item.title = hint ?? label;
+  item.title = keys(hint ?? label);
   if (iconOnly) {
     item.append(icon(node, label));
   } else {

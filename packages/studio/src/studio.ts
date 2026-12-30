@@ -25,6 +25,7 @@ import { runInFrame, type GameFrame } from "./sandbox/frame";
 import { createStatus } from "./status";
 import { createTabs } from "./tabs";
 import { createTests } from "./tests/panel";
+import { keys } from "./keys";
 import { button, choose, element } from "./ui";
 
 export interface StudioOptions {
@@ -390,7 +391,7 @@ export function mountStudio(parent: HTMLElement, { gameId, draftKey, onExit }: S
     root.dataset.pane = name;
     const isGuide = name === "guide";
     guideButton.appearance = isGuide ? "accent" : "filled";
-    guideButton.title = `${isGuide ? "Close" : "Open"} the guide (Shift+F1)`;
+    guideButton.title = keys(`${isGuide ? "Close" : "Open"} the guide (Shift+F1)`);
     for (const item of paneButtons) item.tab.setAttribute("aria-selected", String(item.name === name));
     if (name !== "game" && root.dataset.view === "code") setView("split");
   }

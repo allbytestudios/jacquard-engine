@@ -1,5 +1,6 @@
 // Tries the built playground in Edge. Run with `npm run e2e`, or after a build
 // `node scripts/e2e.mjs debugs teaches` for only some parts. Screenshots go to the folder in E2E_SHOTS, if set.
+// E2E_SLOW=4 slows the processor down, to find tests that only pass on a fast computer. E2E_FONT=Verdana imitates Linux's wider font.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -12,6 +13,19 @@ const PLACE = 0.18, INVALID = 0.3, WIN = 1.1, DRAW = 0.9; // sound effects, by l
 const server = await preview({ root: "apps/playground", preview: { port: 4173, strictPort: true } });
 const browser = await chromium.launch({ channel: "msedge" });
 
+/** Where something is, once it has stayed there for a moment. On a slow computer, the page may still be settling. */
+async function settled(locator) {
+  let last;
+  for (let same = 0, tries = 0; same < 3; tries++) {
+    assert.ok(tries < 100, "it never stops moving");
+    const box = await locator.boundingBox();
+    same = box && JSON.stringify(box) === JSON.stringify(last) ? same + 1 : 0;
+    last = box;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return last;
+}
+
 /** Opens the playground in its own page, with helpers for using it. */
 async function open() {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -22,6 +36,14 @@ async function open() {
   page.on("request", (request) => {
     if (!/^(http:\/\/localhost:4173\/|data:|blob:|about:)/.test(request.url())) errors.push(`Outside request: ${request.url()}`);
   });
+  // E2E_SLOW=4 makes the processor four times slower, like a small build machine.
+  if (process.env.E2E_SLOW) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
+  // E2E_FONT=Verdana is about as wide as the usual font on Linux, where toolbars and texts wrap sooner.
+  if (process.env.E2E_FONT) await page.addInitScript((font) => addEventListener("DOMContentLoaded", () => {
+    const style = document.createElement("style");
+    style.textContent = `* { font-family: ${font} !important }`;
+    document.head.append(style);
+  }), process.env.E2E_FONT);
   // Records each sound played, in every frame.
   await page.addInitScript(() => {
     window.played = [];
@@ -61,6 +83,7 @@ async function open() {
     problem: page.locator(".jq-log-error"),
     /** Waits for animations, then returns a picture of the game. */
     picture: async () => {
+      await settled(canvas);
       await page.waitForTimeout(600);
       return (await canvas.screenshot({ style: ".jq-paused { visibility: hidden }" })).toString("base64");
     },
@@ -450,7 +473,11 @@ async function explains() {
   await about("TicTacToeScene").getByRole("button", { name: "Tell me more" }).click();
   const part = guide.locator("[data-current]", { hasText: "TicTacToeScene" });
   await part.waitFor();
-  const [box, frame] = [await part.boundingBox(), await guide.boundingBox()];
+  const [box, frame] = await Promise.all([settled(part), settled(guide)]).catch(async (error) => {
+    await shot("explains-failed");
+    console.log("explains: the guide is", await guide.evaluateAll((nodes) => nodes.map((node) => ({ size: node.getBoundingClientRect().toJSON(), pane: node.closest("[data-pane]")?.dataset.pane, parts: [...node.querySelectorAll("[data-current]")].map((item) => item.outerHTML.slice(0, 200)) }))));
+    throw error;
+  });
   assert.ok(box.y >= frame.y && box.y + box.height <= frame.y + frame.height, "scrolled to the part");
   await shot("explain-part");
 
@@ -744,6 +771,119 @@ async function buildsAGame() {
   await page.close();
 }
 
+/** The second milestone: built with the learner's own program, then played to the end, won or lost. */
+async function buildsGuessTheWord() {
+  const { page, errors, shot } = await open();
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  await page.goto("http://localhost:4173/#unlock/guess-the-word");
+  const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
+  const write = async (part, edit) => {
+    await part.locator(".cm-content").last().click(); // brings all of it into view, which is what gets drawn
+    await page.waitForTimeout(200);
+    const code = (await part.locator(".cm-line").allInnerTexts()).map((line) => line.replace(/\n$/, "")).join("\n");
+    await part.locator(".cm-content").last().click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(edit(code));
+    await page.keyboard.press("Control+Enter");
+  };
+  const put = (rules) => (code) => code.replace("\nshowGame", `\n${rules}\n\nshowGame`);
+
+  const explain = step("Explain");
+  await explain.locator(".cm-content").click();
+  await page.keyboard.press("Control+Enter");
+  await explain.locator(".jq-out pre", { hasText: "tree" }).waitFor();
+  assert.equal(await explain.locator(".jq-out pre").innerText(), "tree\ne");
+
+  // The starting program says what each part gives, and so does "What's this?".
+  await step("Step 1").getByText('// The secret word: a string in lowercase letters, like "tree".').waitFor();
+  await step("Step 1").locator(".cm-line", { hasText: "const guess =" }).getByText("playerGuesses").click({ button: "right" });
+  await page.getByText("You can't guess the same letter twice.").first().waitFor();
+  await page.keyboard.press("Escape");
+
+  // A check can start in the middle of a game, and says so.
+  await write(step("Step 1"), put('for (const letter of word) {\n  shown = shown + (letter === guess ? letter : "_");\n}'));
+  await step("Step 1").getByText("Not yet.").waitFor();
+  await step("Step 1").getByText('With guesses = ["t", "s"]').first().waitFor();
+  await shot("word-not-yet");
+  await write(step("Step 1"), (code) => code.replace("letter === guess", "guesses.includes(letter)"));
+  await step("Step 1").getByText("Right.").waitFor();
+  await write(step("Step 2"), put("if (!word.includes(guess)) {\n  wrong = wrong + 1;\n}"));
+  await step("Step 2").getByText("Right.").waitFor();
+  await write(step("Step 3"), put('if (shown === word) {\n  result = "won";\n} else if (wrong === 8) {\n  result = "lost";\n}'));
+  await step("Step 3").getByText("Right.").waitFor();
+  await write(step("Step 4"), (code) => code.replace("// The new guess", "while (result === null) {\n// The new guess") + "\n}");
+  await step("Step 4").getByText("Right.").waitFor();
+
+  // Rare letters first lose the game, common ones first mostly win it. Used letters stay off.
+  const table = page.locator(".jq-table");
+  const play = async (order) => {
+    await table.locator("wa-button").click();
+    await table.getByText("Guess a letter.").waitFor();
+    for (const letter of order) {
+      const key = table.getByRole("button", { name: letter, exact: true });
+      const over = table.getByText("The game is over.");
+      while (!(await key.isEnabled()) && !(await over.count())) await page.waitForTimeout(10);
+      if (await over.count()) break;
+      await key.click();
+      assert.equal(await key.isEnabled(), false);
+      if (letter === order[2]) await shot("word-play");
+    }
+    await table.getByText("The game is over.").waitFor();
+    return [await table.locator(".jq-table-says").innerText(), await table.locator(".jq-table-word").innerText(), await table.innerText()];
+  };
+  const [lost, , all] = await play("qxzjvyfwkpbuhmdgcsnlirotae");
+  assert.match(lost, /^The game is over\. You lost\. The word was "[a-z]+"\.$|You won!$/);
+  if (lost.includes("lost")) assert.match(all, /Wrong guesses: 8 of 8/);
+  await shot("word-over");
+  const [says, word] = await play("eratinlocsdgmpuhbkwfyvjzxq");
+  if (says.endsWith("You won!")) assert.match(word, /^[a-z]+$/);
+  else assert.match(says, /You lost/);
+
+  await page.getByText("Book 3.0: Types and functions is now open.").first().waitFor();
+  await page.setViewportSize({ width: 375, height: 700 });
+  await table.scrollIntoViewIfNeeded();
+  await shot("word-phone");
+  assert.ok(await table.evaluate((node) => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth), "fits a phone");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+/** On a Mac, texts and hints name its own keys, and those work. */
+async function knowsAMac() {
+  const { page, errors, shot } = await open();
+  await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
+  await page.goto("about:blank");
+  await page.goto("http://localhost:4173/#lesson/E1");
+  const cell = (i) => page.locator(".jq-cell-code").nth(i);
+  await page.getByText("Cmd+/").first().waitFor();
+  const wrong = () => page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll("[title]")].map((node) => node.title)].join("\n").match(/.*Ctrl(?!\+Space).*/g));
+  assert.equal(await wrong(), null);
+  assert.equal(await page.locator('[title^="Save (Cmd+S)"]').count(), 1);
+  assert.equal(await page.locator('[title*="(Fn+F1"]').count() > 0, true);
+
+  // Cmd+/ on the second line, and Cmd+Enter to run.
+  await cell(1).locator(".cm-line").nth(1).click();
+  await page.keyboard.press("Meta+/");
+  await cell(1).locator(".cm-line", { hasText: "//" }).waitFor();
+  await page.keyboard.press("Meta+Enter");
+  await cell(1).locator(".jq-out pre").waitFor();
+  assert.ok(!(await cell(1).locator(".jq-out pre").innerText()).includes("two"));
+  await shot("mac");
+
+  // Cmd+click follows a name. Ctrl+click is a Mac's right-click, so it doesn't.
+  await page.goto("about:blank");
+  await page.goto("http://localhost:4173/#unlock/D2");
+  const name = cell(0).locator(".cm-line").first().getByText("scores");
+  const uses = page.getByRole("dialog", { name: "Where scores is used" });
+  await name.click({ modifiers: ["Control"] });
+  await page.waitForTimeout(300);
+  assert.equal(await uses.isVisible(), false);
+  await name.click({ modifiers: ["Meta"] });
+  await uses.waitFor();
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function teachesFirstSteps() {
   const { page, errors, shot } = await open();
   await page.goto("http://localhost:4173/#lesson/E1");
@@ -752,6 +892,12 @@ async function teachesFirstSteps() {
   const click = (i, line) => cell(i).locator(".cm-line").nth(line).click();
   const run = () => page.keyboard.press("Control+Enter");
 
+  // The first program can be seen, and run, without scrolling.
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await cell(0).waitFor();
+  const { y, height } = await cell(0).boundingBox();
+  assert.ok(y > 0 && y + height < 850, `the first program ends at ${y + height}`);
+  await shot("first-program");
   await click(0, 0);
   await page.keyboard.press("Shift+Enter");
   await says(0, "Hello!");
@@ -853,6 +999,7 @@ async function teachesLists() {
   await page.keyboard.press("Control+Enter");
   await says(queue, "Right.");
   assert.equal(await queue.locator("textarea").inputValue(), '["Dev", "Ben", "Cleo"]');
+  await says(queue, "Now change the program"); // it comes once the program has run
   await write(queue, 'console.log(["Dev", "Ben", "Cleo"]);');
   await tool("Run");
   await says(queue, 'but it should print ["Dev", "Ben", "Cleo", "Eli"]');
@@ -1049,7 +1196,7 @@ async function teachesLists() {
 
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, buildsAGame, teachesLists, worksInAHostPage]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.
