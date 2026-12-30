@@ -149,7 +149,9 @@ New lessons and milestones go to the public site hidden, so that the owner can c
 - A page calls `openPreview()` before it looks at the lessons. Until then `lessons`, `projects` and `milestone.ready` only have what is released.
   `drafts` has the rest, for making the pages.
 - It hides, it doesn't protect: anyone who knows the address can turn it on, and the texts are in the public code. Nothing secret belongs in a draft.
-- It only covers whole lessons and milestones. Changes to released lessons, the notebook or the site are public as soon as they are deployed.
+- A new version of a released lesson goes in `revisions` in `packages/lessons/src/index.ts`, next to the old one. Visitors keep the old one until
+  the new text replaces it. Its programs must keep their order, because progress is shared.
+- Changes to the notebook and the glossary are public as soon as they are deployed.
 - The playground always shows everything.
 
 ## Trying unfinished work on the website, without a commit

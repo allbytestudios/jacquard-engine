@@ -1,4 +1,4 @@
-import { course, drafts, lessons, projects, showDrafts, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
+import { course, drafts, lessons, projects, revisions, showDrafts, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Device, NOBODY } from "./device";
 import { explainAll, explainAt } from "./explain";
@@ -14,6 +14,7 @@ import { lockedBy } from "./unlock";
 import { vary } from "./vary";
 
 /** What a visitor sees, before the drafts are added for the other tests. */
+const before = { ...lessons };
 const released = { lessons: Object.keys(lessons), projects: Object.keys(projects), ready: course.filter(({ milestone }) => milestone.ready).map(({ milestone }) => milestone.id) };
 showDrafts();
 
@@ -383,6 +384,16 @@ describe("progress", () => {
 });
 
 describe("unreleased lessons", () => {
+  it("shows new versions of released lessons only in a preview, with the same programs", () => {
+    for (const [id, lesson] of Object.entries(revisions)) {
+      expect(before[id]).toBeDefined();
+      expect(before[id]).not.toBe(lesson);
+      expect(lessons[id]).toBe(lesson); // showDrafts has put it there
+      const programs = ({ explain }: typeof lesson) => explain.flatMap((block) => (block.kind === "code" ? [block.code] : []));
+      expect(programs(lesson)).toEqual(programs(before[id]!));
+    }
+  });
+
   const visit = (search: string, saved: Record<string, string>) => {
     vi.stubGlobal("location", { search });
     vi.stubGlobal("localStorage", { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => (saved[key] = value), removeItem: (key: string) => delete saved[key] });

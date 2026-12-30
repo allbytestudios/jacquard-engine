@@ -9,6 +9,7 @@ import { nothing } from "./texts/d5-null-and-undefined";
 import { inputsAndResults } from "./texts/f1-inputs-and-results";
 import { scope } from "./texts/f4-scope";
 import { theEditor } from "./texts/e1-the-editor";
+import { theEditorNew } from "./texts/e1-the-editor-new";
 import { mistakes } from "./texts/e2-mistakes";
 import { variables } from "./texts/q1-variables";
 import { comparing } from "./texts/q2-comparing";
@@ -34,6 +35,12 @@ export const lessons: ById<Lesson> = byId(allLessons, false);
 /** The released milestones that can be played, by id. After `showDrafts` also the others. */
 export const projects: ById<Project> = byId(allProjects, false);
 
+/**
+ * New versions of released lessons. Visitors keep the old one, and a preview shows this one. Progress is shared, so the
+ * programs in the explanation must stay the same and in the same order.
+ */
+export const revisions: ById<Lesson> = byId([theEditorNew], false);
+
 /** What is written but not released yet. For making its pages: a visitor should only see it with the preview on. */
 export const drafts: { lessons: ById<Lesson>; projects: ById<Project> } = { lessons: byId(allLessons, true), projects: byId(allProjects, true) };
 
@@ -45,9 +52,9 @@ const setReady = () => {
 };
 setReady();
 
-/** Adds the drafts to `lessons`, `projects` and the course, for as long as the page is open. */
+/** Adds the drafts and the new versions to `lessons`, `projects` and the course, for as long as the page is open. */
 export function showDrafts(): void {
-  Object.assign(lessons, drafts.lessons);
+  Object.assign(lessons, drafts.lessons, revisions);
   Object.assign(projects, drafts.projects);
   setReady();
 }
