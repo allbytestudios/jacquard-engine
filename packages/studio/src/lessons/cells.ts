@@ -1,12 +1,13 @@
-import type { Block, ChoiceTask, GlossaryEntry, Lesson, PredictTask, Project, ProjectStep, Task, WriteTask } from "@jacquard-engine/lessons";
+import type { Block, ChoiceTask, GlossaryEntry, Lesson, PredictTask, Project, ProjectStep, Task, TypeCheck, WriteTask } from "@jacquard-engine/lessons";
 import { element } from "../ui";
 import { mountCodeBox, type CodeBox, type ProgramAbove } from "./code-box";
 import { changeId, explainIds, type LessonProgress } from "./progress";
-import { explainError } from "./errors";
+import { explainError, explainTypeError } from "./errors";
 import { fixedGame } from "./tables";
+import type { TypeProblem } from "../types/check";
 import { rich } from "./rich";
 import type { ProgramResult } from "./program";
-import { checkChange, checkChoice, checkPrediction, checkProgram, runProgram, type TaskResult } from "./run";
+import { checkChange, checkChoice, checkPrediction, checkProgram, checkTypes, runProgram, type TaskResult } from "./run";
 
 /** One piece of a notebook: a text, or a program with what it prints. The toolbar works on the selected one. */
 export interface Cell {
@@ -23,7 +24,7 @@ export interface Cell {
 
 /** What the cells need from the notebook around them. */
 export interface CellHost {
-  lesson: Pick<Lesson, "id" | "explain">;
+  lesson: Pick<Lesson, "id" | "explain" | "typed">;
   progress: LessonProgress;
   /** Where hidden frames go while code runs. */
   frames: HTMLElement;
@@ -104,6 +105,8 @@ interface ProgramOptions {
   /** The programs above whose variables it can use. */
   above?(): ProgramAbove[];
   names?: Record<string, GlossaryEntry>;
+  /** What its types must do, in a lesson with `typed`. */
+  types?: TypeCheck[];
   /** Checks the program after it has run. */
   check?(code: string, signal: AbortSignal): Promise<TaskResult>;
   /** It has run without an error. */
@@ -125,6 +128,8 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
   const help = element("div", "jq-hints");
   prompt.textContent = "[ ]:";
   let shown = 0;
+  const above = () => options.above?.().map((other) => other.code);
+  const { typed } = host.lesson;
 
   const cell: Cell = {
     node,
@@ -132,21 +137,42 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
       prompt.textContent = "[*]:";
       box.showProblem();
       const source = box.code;
-      const result = await runProgram(host.frames, source, signal, options.above?.().map((other) => other.code));
+      const checking = typed && checkTypes(source, above(), options.types).catch(() => "failed" as const);
+      const result = await runProgram(host.frames, source, signal, above());
       output.replaceChildren(...printed(result, source));
       if (result.error && !signal.aborted) box.showProblem(result.error);
+      // The program is done long before the type checker is here for the first time.
+      const busy = element("p", "jq-quiet", "Checking the types… The first time, this can take a moment.");
+      const later = setTimeout(() => checking && output.append(busy), 400);
+      const types = await Promise.race([checking, new Promise<undefined>((resolve) => {
+        if (signal.aborted) resolve(undefined);
+        else signal.addEventListener("abort", () => resolve(undefined), { once: true });
+      })]);
+      clearTimeout(later);
+      busy.remove();
+      if (types === "failed") {
+        if (!signal.aborted) output.append(element("p", "jq-wrong", "We couldn't load the type checker. Check your connection, then run your program again."));
+      } else if (types) {
+        output.append(...typeErrors(types.problems));
+        if (box.code === source) box.showTypes(types.problems);
+      }
       let passed = !result.error;
       if (passed) onRan?.(node);
       if (check && !signal.aborted) {
         const checked = await check(source, signal);
+        if (types === "failed") checked.passed = false;
+        else if (types) {
+          checked.passed &&= types.checks.every((item) => item.passed);
+          checked.checks = [...types.checks, ...(checked.checks ?? [])];
+        }
         if (!signal.aborted) {
           passed = checked.passed;
-          output.append(verdict(checked, result.error?.message));
+          if (types !== "failed") output.append(verdict(checked, result.error?.message));
           if (passed) clear(node);
           if (passed && solution !== undefined) output.append(solutionOf(solution));
           onChecked?.(passed, output);
         }
-      } else if (result.output.length === 0 && !result.error) {
+      } else if (result.output.length === 0 && !result.error && !signal.aborted) {
         output.append(element("p", "jq-quiet", "Your program ran, but it didn't print anything."));
       }
       prompt.textContent = `[${host.count()}]:`;
@@ -173,6 +199,7 @@ export function addProgram(host: CellHost, parent: HTMLElement, options: Program
     bare: true,
     ...(options.above && { above: options.above }),
     ...(options.names && { names: options.names }),
+    ...(typed && { types: async (text: string) => (await checkTypes(text, above()))?.problems }),
     onChange: (text) => host.edited(id, text === code ? undefined : text),
     onRun: () => host.run(cell),
     hasLesson: host.hasLesson,
@@ -228,6 +255,7 @@ type OnAnswer = (passed: boolean, output: HTMLElement) => void;
 function addWrite(host: CellHost, parent: HTMLElement, task: WriteTask, record: OnAnswer): void {
   addProgram(host, parent, {
     id: task.id, code: task.code, label: `Your code for ${task.title}`, hints: task.hints, solution: task.solution,
+    ...(task.types && { types: task.types }),
     check: (code, signal) => checkProgram(host.frames, task, code, signal),
     onChecked: record,
     cleared: host.progress.hasPassed(host.lesson, task),
@@ -373,6 +401,15 @@ function printed({ output, error }: ProgramResult, source: string): HTMLElement[
     ...(plain ? [element("p", "", ...rich(plain))] : []),
   ];
 }
+
+/** At most three: one mistake often causes several. */
+const typeErrors = (problems: TypeProblem[]) => problems.slice(0, 3).flatMap((problem) => {
+  const plain = explainTypeError(problem);
+  return [
+    element("pre", "jq-error", `Type error on line ${problem.line}: ${problem.message}`),
+    ...(plain ? [element("p", "", ...rich(plain))] : []),
+  ];
+});
 
 /** The green edge of something that works. Headings and the game studio use the same sign. */
 const clear = (node: HTMLElement) => node.classList.add("jq-cleared");

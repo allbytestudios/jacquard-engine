@@ -11,6 +11,7 @@ import { scope } from "./texts/f4-scope";
 import { theEditor } from "./texts/e1-the-editor";
 import { theEditorNew } from "./texts/e1-the-editor-new";
 import { mistakes } from "./texts/e2-mistakes";
+import { types } from "./texts/t1-types";
 import { variables } from "./texts/q1-variables";
 import { comparing } from "./texts/q2-comparing";
 import { choices } from "./texts/q3-choices";
@@ -26,7 +27,7 @@ type ById<Item> = Record<string, Item>;
 const byId = <Item extends { id: string }>(items: Item[], draft: boolean): ById<Item> =>
   Object.fromEntries(items.filter(({ id }) => draftIds.includes(id) === draft).map((item) => [item.id, item]));
 
-const allLessons = [theEditor, mistakes, variables, comparing, choices, loops, text, lists, listsOfLists, objects, nothing, inputsAndResults, scope];
+const allLessons = [theEditor, mistakes, variables, comparing, choices, loops, text, lists, listsOfLists, objects, nothing, types, inputsAndResults, scope];
 const allProjects = [rockPaperScissors, guessTheWord];
 
 /** The released lessons, by topic. After `showDrafts` also the others. */

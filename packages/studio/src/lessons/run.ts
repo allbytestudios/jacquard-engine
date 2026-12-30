@@ -1,7 +1,11 @@
-import type { ChangeTask, ChoiceTask, Plain, PredictTask, ProgramCheck, WriteTask } from "@jacquard-engine/lessons";
+import type { ChangeTask, ChoiceTask, Plain, PredictTask, ProgramCheck, TypeCheck, WriteTask } from "@jacquard-engine/lessons";
 import { runScripts } from "../checks/frame";
-import { judgeChange, judgeChoice, judgePrediction, judgeProgram, writePrediction, type CheckOutcome } from "./judge";
+import { compile } from "../compile";
+import type { TypeProblem } from "../types/check";
+import { findTypeErrors } from "../types/client";
+import { judgeChange, judgeChoice, judgePrediction, judgeProgram, judgeTypes, linesToTry, writePrediction, type CheckOutcome } from "./judge";
 import { parseProgramResult, prepare, type Problem, type ProgramResult } from "./program";
+import { neededPrograms } from "./share";
 import { vary } from "./vary";
 
 export interface TaskResult {
@@ -64,6 +68,16 @@ export async function checkChange(parent: HTMLElement, task: ChangeTask, source:
     .map((program) => (program === undefined ? undefined : runProgram(parent, program, signal))));
   const checks = judgeChange(task, result!, new Map(task.uses.map((use, i) => [use, others[i]])));
   return { passed: checks.every(({ passed }) => passed), checks };
+}
+
+/**
+ * Finds the type errors in a program, and tries out its types. Gives undefined for a program that can't be read, because
+ * its syntax error comes first. The first call downloads the type checker, and rejects when that fails.
+ */
+export async function checkTypes(source: string, above: string[] = [], checks: TypeCheck[] = []): Promise<{ problems: TypeProblem[]; checks: CheckOutcome[] } | undefined> {
+  if ("error" in compile(source)) return undefined;
+  const report = await findTypeErrors({ source, above: neededPrograms(source, above), lines: linesToTry(checks) });
+  return { problems: report.problems, checks: judgeTypes(checks, report) };
 }
 
 /** Checks what someone thinks a program will print. Only the values and their order count. */

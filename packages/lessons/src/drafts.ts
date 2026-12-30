@@ -3,4 +3,4 @@
 // A new version of a lesson that is already released goes in `revisions` in index.ts instead.
 
 /** Lessons and milestones that are written, but not released yet. */
-export const draftIds: string[] = ["guess-the-word", "F1", "F4"];
+export const draftIds: string[] = ["guess-the-word", "T1", "F1", "F4"];

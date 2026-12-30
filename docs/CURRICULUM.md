@@ -705,7 +705,7 @@ Guide, Tests tab, debugger, sandbox.
 | Exercises | Write (works today), predict the output, choose and explain, write the tests |
 | Version control | New panel, stored beside the drafts. `@codemirror/merge` shows differences, `node-diff3` merges (both MIT). `isomorphic-git` (MIT) is real git in a browser, if we ever need it |
 | Import script | Turns Exercism's JSON into our checks once, for us to edit |
-| Type checking | Needed to mark the Types topics. Until then we can explain types, not check them |
+| Type checking | Built 2026-12-30 for lessons (`studio/src/types/`): TypeScript 5 in a worker, only loaded by lessons about types. Not in the game studio yet |
 
 Group 1.1 uses plain JavaScript, which is also valid TypeScript. Types follow from 1.2.
 

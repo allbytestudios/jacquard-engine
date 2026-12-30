@@ -969,6 +969,80 @@ async function teachesFirstSteps() {
   await page.close();
 }
 
+/** The type checker: only downloaded by a lesson about types, red lines, marking, and what happens without a connection. */
+async function checksTypes() {
+  const { page, errors, shot } = await open();
+  const downloads = [];
+  page.on("request", (request) => /\/types-[^/]*\.js$/.test(request.url()) && downloads.push(request.url()));
+  const cell = (label) => page.locator(".jq-cell-code").filter({ has: page.locator(`[aria-label="${label}"]`) });
+  const program = (i) => page.locator(".jq-cell-code").nth(i);
+  const red = (box) => box.locator(".cm-lintRange-error");
+  const write = async (box, text) => {
+    await box.locator(".cm-content").click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(text);
+  };
+  const run = () => page.keyboard.press("Control+Enter");
+
+  await page.goto("http://localhost:4173/#unlock/D2");
+  await program(0).locator(".cm-line").first().click();
+  await run();
+  await program(0).locator(".jq-out pre").first().waitFor();
+  assert.deepEqual(downloads, [], "other lessons don't download it");
+
+  await page.goto("about:blank");
+  await page.goto("http://localhost:4173/#unlock/T1");
+  await red(program(2)).waitFor();
+  assert.equal(downloads.length, 1);
+  await red(program(2)).hover();
+  await page.locator(".cm-tooltip-lint").getByText("This needs a value of type number, but it gets one of type string.").waitFor();
+  await shot("type-error");
+  await page.mouse.move(5, 500);
+
+  // A program with a type error still runs, and says both things.
+  await program(2).locator(".cm-line").first().click();
+  await run();
+  await program(2).getByText("Type error on line 2: Type 'string' is not assignable to type 'number'.").waitFor();
+  assert.equal(await program(2).locator(".jq-out pre").first().innerText(), "NaN");
+  await page.getByText("This is called a").waitFor();
+  await red(program(2)).waitFor();
+  await write(program(2), "let price: number = 5;\nprice = 7;\nconsole.log(price * 2);");
+  await red(program(2)).waitFor({ state: "hidden" });
+  await run();
+  await program(2).locator(".jq-out pre", { hasText: "14" }).waitFor();
+  assert.equal(await program(2).locator(".jq-error").count(), 0);
+
+  // A task about types: running without them, or with `any`, doesn't pass.
+  const task = cell("Your code for Three variables");
+  const rest = "\ntitle = \"Dune\";\npages = 412;\nfinished = false;";
+  await write(task, `let title: string;\nlet pages: any;\nlet finished: boolean;${rest}`);
+  await run();
+  await task.getByText("Not yet.").waitFor();
+  await task.getByText("should be a type error, but your code allows it").waitFor();
+  assert.equal(await task.locator(".jq-checks .jq-wrong").count(), 1);
+  await shot("type-task");
+  await write(task, `let title: string;\nlet pages: number;\nlet finished: boolean;${rest}`);
+  await run();
+  await task.getByText("Right.").waitFor();
+  assert.equal(downloads.length, 1, "it is only downloaded once");
+  assert.deepEqual(errors, []);
+
+  // Without a connection, it says so and doesn't pass. Later it works again.
+  await page.goto("about:blank");
+  await page.route(/\/types-[^/]*\.js$/, (route) => route.abort());
+  await page.goto("http://localhost:4173/#unlock/T1");
+  const list = cell("Your code for An empty list");
+  await write(list, "const temperatures: number[] = [];\ntemperatures.push(21);\ntemperatures.push(19);");
+  await run();
+  await list.getByText("We couldn't load the type checker").waitFor();
+  assert.equal(await list.getByText("Right.").count(), 0);
+  await page.unroute(/\/types-[^/]*\.js$/);
+  await list.locator(".cm-content").click();
+  await run();
+  await list.getByText("Right.").waitFor();
+  await page.close();
+}
+
 /** Goes through the lists lesson as a learner might, in the notebook. */
 async function teachesLists() {
   const { page, errors, shot } = await open();
@@ -1196,7 +1270,7 @@ async function teachesLists() {
 
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

@@ -1,6 +1,6 @@
 import { indentWithTab } from "@codemirror/commands";
 import { javascript } from "@codemirror/lang-javascript";
-import { setDiagnostics } from "@codemirror/lint";
+import { forEachDiagnostic, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { EditorState, Prec } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
@@ -13,7 +13,8 @@ import { nameTools } from "../name-tools";
 import { placeOfName } from "../names";
 import { button, element } from "../ui";
 import { explainAll, explainAt, type Explained } from "./explain";
-import { redLine } from "./errors";
+import { explainTypeError, redLine } from "./errors";
+import type { TypeProblem } from "../types/check";
 import { rich } from "./rich";
 
 /** A program above, or code that comes with a game and isn't shown. */
@@ -31,6 +32,8 @@ export interface CodeBoxOptions {
   names?: Record<string, GlossaryEntry>;
   /** Leaves out the buttons under the code, for a page that has its own. */
   bare?: boolean;
+  /** Finds type errors, which are underlined too. Undefined when the code can't be read. */
+  types?(code: string): Promise<TypeProblem[] | undefined>;
   /** The code was edited. */
   onChange?(code: string): void;
   /** Someone pressed Ctrl+Enter. */
@@ -46,6 +49,8 @@ export interface CodeBox {
   code: string;
   /** Underlines a line, such as the one a program stopped at. The next edit removes it. */
   showProblem(problem?: { line?: number; message: string }): void;
+  /** Underlines type errors, next to what is underlined already. The next edit removes them. */
+  showTypes(problems: TypeProblem[]): void;
   /** Explains what the cursor is on. */
   explain(): void;
   /** Lists everything used in the program. */
@@ -58,6 +63,9 @@ export interface CodeBox {
 
 /** How long after the last key press mistakes are looked for. */
 const PAUSE_MS = 600;
+
+/** Tells the underlines of type errors from the others. */
+const TYPE_ERROR = "jq-type-error";
 
 /**
  * The studio's editor for one short program: colours, line numbers, brackets that close themselves, a red underline
@@ -83,11 +91,24 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
       ? [{ from: line.from + line.text.search(/\S|$/), to: line.to, severity: "error", message: problem.message }]
       : []));
   };
+  const showTypes = (problems: TypeProblem[]) => {
+    const shown: Diagnostic[] = [];
+    forEachDiagnostic(view.state, (item, from, to) => item.markClass !== TYPE_ERROR && shown.push({ ...item, from, to }));
+    view.dispatch(setDiagnostics(view.state, [...shown, ...problems.map((problem): Diagnostic => ({
+      from: problem.from, to: problem.to, severity: "error", markClass: TYPE_ERROR,
+      message: (explainTypeError(problem) ?? problem.message).replaceAll("`", ""),
+    }))]));
+  };
   const check = () => {
-    const result = compile(view.state.doc.toString());
+    const code = view.state.doc.toString();
+    const result = compile(code);
     showProblem("error" in result
       ? { ...(result.line && { line: result.line }), message: redLine(result.error) }
       : undefined);
+    // It may take a while. By then, the code or the page can be different. Without the checker, Run says what is wrong.
+    if (!("error" in result)) options.types?.(code).then((found) => {
+      if (found && node.isConnected && view.state.doc.toString() === code) showTypes(found);
+    }, () => {});
   };
 
   const view = new EditorView({
@@ -214,6 +235,7 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
       view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
     },
     showProblem,
+    showTypes,
     explain: explainCursor,
     guide: showGuide,
     focus: () => view.focus(),

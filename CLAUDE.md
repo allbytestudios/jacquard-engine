@@ -126,7 +126,7 @@ default) so the host can plug in its own API. **No personal names, and nothing t
   corrected. `explain.ts` and the glossary in `lessons/src/texts/` explain every word and sign; a test fails when one is missing.
 - 2026-12-29: following names built for lessons and games (`studio/src/names.ts` reads the code, `name-tools.ts` is the editor part):
   Ctrl+click, F12, Shift+F12, and suggestions after a dot. It knows variables, functions and types, not properties. TypeScript 7
-  can't run in a browser, so real type checking needs another plan. The loop is given in the first problem of a final test.
+  can't run in a browser, so type checking uses an older one (below). The loop is given in the first problem of a final test.
 - 2026-12-29: the course is divided into four books, each with chapters and a milestone as its last one (`lessons/src/course.ts`); a milestone
   locks the books after it. First steps is the first book, with six lessons (E1, E2, Q1 to Q4). Programs in Explain share variables
   (`studio/src/lessons/share.ts`): nothing stays in memory, a run brings along the programs above that it needs. Books, chapters and lessons are numbered like versions (1.0, 1.1, 1.1.3).
@@ -135,8 +135,10 @@ default) so the host can plug in its own API. **No personal names, and nothing t
   All texts follow the writing style in CURRICULUM.md, section 1. The milestones and their places are in CURRICULUM.md, section 3.0.
 - 2026-12-29: the owner checks new lessons on the live site before they are released. `packages/lessons/src/drafts.ts` lists what is unreleased; it only
   shows with `?preview=on`. New lessons and milestones start in that list, and only the owner decides what leaves it. F1 (inputs and results) and F4 (scope)
-  are written and wait there, with Guess the word. The rest of Book 3.0 needs new parts first: a type checker that runs in the browser for T1 to T6, F2 and F3,
-  and a way to check the learner's own tests for F5 and F6.
+  are written and wait there, with Guess the word. F5 and F6 still need a way to check the learner's own tests.
+- 2026-12-30: type checking built for lessons (`studio/src/types/`), and T1 written, also a draft. It is TypeScript 5.9 (`typescript-js` in package.json), the last
+  one written in JavaScript, next to TypeScript 7 for this repo's own types. A lesson asks for it with `typed: true`; it is a download of about 1 MB, so
+  nothing else may load it. `types` in a task has lines that must be allowed and refused (`docs/LESSONS.md`, Type errors). T2 to T6, F2 and F3 can be written now.
 - Shortcuts: write them as on Windows (`Ctrl+Z`, `F1`). `studio/src/keys.ts` shows them as they are on a Mac, in all texts (`rich`) and button hints.
 - **Port 8140 is reserved for the local private-site preview** (8060 and its neighbours belong to other projects):
   `npm run preview:host -- <site folder>` serves the site, with its own `/lab/` page and the copy of the

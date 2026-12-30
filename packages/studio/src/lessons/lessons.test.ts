@@ -50,7 +50,7 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
 
   it.each(written)("$id: the solution passes, the start and fixed answers do not", (item) => {
     expect(check(item, item.solution).filter(({ passed }) => !passed)).toEqual([]);
-    expect(passes(item, item.code)).toBe(false);
+    if (!item.types) expect(passes(item, item.code)).toBe(false); // with `types`, types.test.ts tries the start
     if (item.checks.every(({ given }) => !given)) return; // there, one fixed answer is the task
     // The right answer to the first check, written down without working it out.
     const fixed = Object.entries(item.checks[0]!.holds!).map(([name, value]) => `var ${name} = ${JSON.stringify(value)};`).join("\n");
@@ -73,7 +73,7 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
     expect(explainIds(lesson).length).toBeGreaterThan(0); // running them is what counts as read
     const codes = lesson.explain.flatMap((block) => (block.kind === "code" ? [block.repaired ?? block.code] : []));
     codes.forEach((code, i) => expect(run(code, {}, codes.slice(0, i)).error, code).toBeUndefined());
-    for (const block of lesson.explain) if (block.kind === "code" && block.repaired) expect(run(block.code).error, "starts out broken").toBeDefined();
+    for (const block of lesson.explain) if (block.kind === "code" && block.repaired && !lesson.typed) expect(run(block.code).error, "starts out broken").toBeDefined();
   });
 
   it("says what to make, of which type, and when a loop is needed", () => {

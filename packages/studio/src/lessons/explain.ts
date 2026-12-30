@@ -50,12 +50,13 @@ function explainNode(code: string, node: SyntaxNode, above: string[], names: Nam
       what: `Nothing in this program creates \`${text}\`. It could be a spelling mistake, or a part of JavaScript that we don't explain here yet.`,
     };
     case "Equals": return glossary["set ="];
-    case "[": case "]": return glossary[parent === "MemberExpression" ? "position [" : "list ["];
-    case "{": case "}": return glossary[parent.startsWith("Object") ? "object {" : "block {"];
+    case "TypeName": return known(`type ${text}`);
+    case "[": case "]": return glossary[parent === "ArrayType" ? "type [" : parent === "MemberExpression" ? "position [" : "list ["];
+    case "{": case "}": return glossary[parent === "ObjectType" ? "type {" : parent.startsWith("Object") ? "object {" : "block {"];
     case "(": case ")": return glossary[parent === "ArgList" ? "call (" : parent === "ParamList" ? "input (" : "group ("];
-    case ";": return glossary[parent === "ForSpec" || node.parent?.parent?.name === "ForSpec" ? "in-between ;" : "end ;"];
+    case ";": return glossary[parent === "ObjectType" ? "type ;" : parent === "ForSpec" || node.parent?.parent?.name === "ForSpec" ? "in-between ;" : "end ;"];
     case "for": return glossary[node.parent?.getChild("ForOfSpec") ? "for of" : "for"];
-    case ":": return parent === "Property" ? glossary["property :"] : parent.endsWith("Label") ? glossary["case :"] : parent === "ConditionalExpression" ? glossary["?"] : undefined;
+    case ":": return parent === "TypeAnnotation" ? glossary["type :"] : parent === "Property" ? glossary["property :"] : parent.endsWith("Label") ? glossary["case :"] : parent === "ConditionalExpression" ? glossary["?"] : undefined;
     default: return parent === "ConditionalExpression" && text === ":" ? glossary["?"] : known(text);
   }
 }

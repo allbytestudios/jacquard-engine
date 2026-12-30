@@ -63,6 +63,19 @@ export interface ProgramCheck {
   prints?: string[];
 }
 
+/**
+ * What the learner's types must do, tried out with lines of code after their program. So every way to write a right type
+ * passes, and one that allows everything, such as `any`, doesn't.
+ */
+export interface TypeCheck {
+  /** Completes the sentence "Check that...". */
+  name: string;
+  /** Lines that must be allowed. At least one, or a misspelled name would look like a line that was refused. */
+  allows: string[];
+  /** Lines that must be type errors. */
+  refuses: string[];
+}
+
 /** Write a program, or repair one. */
 export interface WriteTask extends TaskBase {
   /** `text` says what the given data is, the name and type of what to make, and whether it needs a loop. */
@@ -70,6 +83,8 @@ export interface WriteTask extends TaskBase {
   /** The code to start from. Early problems can start with the loop in place. */
   code: string;
   checks: ProgramCheck[];
+  /** Only in a lesson with `typed`. There, a program with a type error never passes. */
+  types?: TypeCheck[];
   /** Shown one by one, each giving away more than the last. */
   hints: string[];
   /** One way to do it, for after the learner has passed. */
@@ -99,6 +114,8 @@ export interface Lesson {
   title: string;
   /** What the learner can do afterwards. */
   goal: string;
+  /** Its programs are checked for type errors. The first one on a page downloads the type checker, about 1 MB. */
+  typed?: true;
   /** Step 1: what it is, and which problem it solves. */
   explain: Block[];
   /** Step 2: predict, then run and change. */

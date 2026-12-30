@@ -1,6 +1,7 @@
-import type { ChangeTask, ChoiceTask, PredictTask, ProgramCheck, ProgramUse } from "@jacquard-engine/lessons";
+import type { ChangeTask, ChoiceTask, PredictTask, ProgramCheck, ProgramUse, TypeCheck } from "@jacquard-engine/lessons";
 import { isSame } from "../checks/run";
 import { describe } from "../debug/recorder";
+import type { TypeReport } from "../types/check";
 import type { ProgramResult } from "./program";
 
 /** How one check went, in words that can be shown. */
@@ -40,6 +41,28 @@ function findProblem(holds: object, prints: string[] | undefined, { output, valu
   }
   if (prints && !isSame(output, prints)) return output.length === 0 ? "It didn't print anything." : "It printed something different.";
   return undefined;
+}
+
+/** The lines to try for these checks, in the order in which `judgeTypes` expects their results. */
+export const linesToTry = (checks: TypeCheck[]): string[] => checks.flatMap(({ allows, refuses }) => [...allows, ...refuses]);
+
+/** Judges the types in a program: it has no type errors, and its types allow and refuse what they should. */
+export function judgeTypes(checks: TypeCheck[], { problems, lines }: TypeReport): CheckOutcome[] {
+  const outcome = (name: string, detail?: string): CheckOutcome =>
+    ({ name, passed: detail === undefined, given: [], expected: [], actual: [], ...(detail !== undefined && { detail }) });
+  const [first] = problems;
+  const results = [...lines];
+  return [
+    outcome("there are no type errors", first && `There's one on line ${first.line}.`),
+    ...checks.map(({ name, allows, refuses }) => {
+      const allowed = results.splice(0, allows.length);
+      const refused = results.splice(0, refuses.length);
+      const missing = allows.find((_, i) => allowed[i] !== null);
+      if (missing !== undefined) return outcome(name, `\`${missing}\` should be allowed, but it's a type error with your code.`);
+      const extra = refuses.find((_, i) => refused[i] === null);
+      return outcome(name, extra === undefined ? undefined : `\`${extra}\` should be a type error, but your code allows it.`);
+    }),
+  ];
 }
 
 /**

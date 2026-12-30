@@ -8,4 +8,4 @@ export { mountNotebook, type Notebook, type NotebookOptions } from "./notebook";
 export { Device, NOBODY, type Person } from "./device";
 export { LessonProgress, type ProgressStore, type StepName, type TopicRecord, type TopicStatus } from "./progress";
 export { openPreview } from "./preview";
-export { checkChange, checkChoice, checkPrediction, checkProgram, runProgram, type TaskResult } from "./run";
+export { checkChange, checkChoice, checkPrediction, checkProgram, checkTypes, runProgram, type TaskResult } from "./run";

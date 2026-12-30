@@ -79,6 +79,17 @@ word and sign. The learner right-clicks something, presses F1 or uses "What's th
 | 4 Final test | `progress.test(lesson)` | The same kinds of task, mixed with earlier topics. The text names what to make, its type, and any loop it needs. After a wrong prediction or choice: another version |
 | More | `lesson.more` | Folded until asked for |
 
+## Type errors
+
+A lesson with `typed: true` is checked for type errors, while typing and on every run. Other lessons aren't.
+
+- The type checker is TypeScript 5, about 1 MB to download (3.7 MB unpacked), in a file of its own: `types-<hash>.js` next to `studio.js`.
+  Only a typed lesson asks for it, once. A host must serve that file too, compressed.
+- It runs in a worker of the page, made from a `blob:` address. It reads the learner's code and never runs it.
+- A program with type errors still runs, as in real life, but a task with one never passes.
+- `types` in a write task lists lines that the learner's types must allow, and lines they must refuse. Every right way passes, and `any` doesn't.
+- Without a connection the notebook says that the type checker couldn't load, and the next run tries again.
+
 ## The overview page
 
 - For every topic, `progress.status(id)` is `"not started"`, `"in progress"` or `"completed"`.
@@ -166,5 +177,4 @@ The owner checks new work on their own computer first:
 
 ## Not there yet
 
-Stepping through a lesson's program in the debugger, and type
-checking, which the lessons on types in chapter 3 need.
+Stepping through a lesson's program in the debugger, and checking the tests that learners write themselves, for F5 and F6.

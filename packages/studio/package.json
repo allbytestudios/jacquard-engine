@@ -22,6 +22,7 @@
     "acorn": "^8.19.2",
     "codemirror": "^6.0.2",
     "lucide": "^1.96.0",
-    "sucrase": "^3.35.1"
+    "sucrase": "^3.35.1",
+    "typescript-js": "npm:typescript@^5.9.3"
   }
 }

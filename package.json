@@ -14,7 +14,7 @@
     "build": "npm run build:sandbox && vite build apps/playground",
     "preview": "vite preview apps/playground --port 4173 --strictPort",
     "test": "vitest run",
-    "typecheck": "npm run build:sandbox && tsc --noEmit -p .",
+    "typecheck": "npm run build:sandbox && node node_modules/typescript/bin/tsc --noEmit -p .",
     "e2e": "npm run build && npm run build:studio && node scripts/e2e.mjs",
     "preview:host": "npm run build:sandbox && node scripts/host-preview.mjs",
     "build:studio": "npm run build:sandbox && node scripts/build-studio.mjs"

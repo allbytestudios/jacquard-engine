@@ -45,6 +45,40 @@ function explainSyntax(message: string): string | undefined {
   return undefined;
 }
 
+/** The same for a type error. TypeScript's own message stays on the screen too. */
+export function explainTypeError({ code, message }: { code: number; message: string }): string | undefined {
+  // A long message ends with its most precise line.
+  const found = (pattern: RegExp) => message.split("\n").reverse().map((line) => line.trim().match(pattern)).find(Boolean);
+  let parts = found(/^Property '(.+)' is missing in type .* but required in type/);
+  if (parts) return `This object needs a property named \`${parts[1]}\`, but it doesn't have one.`;
+  parts = found(/^Type .* is missing the following properties from type .*: (.+)$/);
+  if (parts) return `This value doesn't have everything that its type asks for. These are missing: ${parts[1]}.`;
+  parts = found(/^Object literal may only specify known properties, (?:and|but) '(.+?)' does not exist in type/);
+  if (parts) return `The type doesn't have a property named \`${parts[1]}\`. Check the spelling, or leave it out.`;
+  if (code === 2322 || code === 2345) {
+    parts = found(/^(?:Type|Argument of type) '(.+)' is not assignable to (?:type|parameter of type) '(.+)'\.$/);
+    if (parts) return `This needs a value of type \`${parts[2]}\`, but it gets one of type \`${parts[1]}\`.`;
+  }
+  parts = found(/^Property '(.+?)' (?:does not exist|may not exist) on type '(.+?)'\.(?: Did you mean '(.+)'\?)?/);
+  if (parts) return `A value of type \`${parts[2]}\` doesn't have \`${parts[1]}\`.${parts[3] ? ` Did you mean \`${parts[3]}\`?` : ""}`;
+  parts = found(/^Cannot find name '(.+?)'\./);
+  if (parts) return /^(String|Number|Boolean)$/i.test(parts[1]!) || !message.includes("Did you mean")
+    ? `There's nothing named \`${parts[1]}\` here. Check the spelling, and that a line above creates it.`
+    : `There's nothing named \`${parts[1]}\` here. Did you mean \`${message.match(/Did you mean '(.+)'/)?.[1]}\`?`;
+  parts = found(/^(?:'(.+)'|Object) is possibly '(.+)'\.$/);
+  if (parts) return `${parts[1] ? `\`${parts[1]}\`` : "This value"} can be \`${parts[2]!.replace("' or '", "\` or \`")}\` here, so check for that first.`;
+  parts = found(/^Cannot assign to '(.+)' because it is a read-only property\.$/);
+  if (parts) return `\`${parts[1]}\` is read-only, so it can't get a new value.`;
+  if (code === 2588) return "This variable was created with `const`, so it can't get a new value. Use `let` if it should change.";
+  if (code === 2367) return "These two types have nothing in common, so the answer would always be the same. Is one of the values misspelled, or of the wrong type?";
+  if (code === 2362 || code === 2363) return "You can only calculate with numbers, and this value isn't one.";
+  if (code === 7006 || code === 7031) return "TypeScript can't work out the type here, so you have to write it, as in `age: number`.";
+  if (code === 2454) return "This variable doesn't have a value yet at this point.";
+  parts = found(/^Expected (.+) arguments?, but got (\d+)\.$/);
+  if (parts) return `This function needs ${parts[1]} ${parts[1] === "1" ? "value" : "values"} between its parentheses, but it gets ${parts[2]}.`;
+  return undefined;
+}
+
 /** What to say at a red line, as plain text. */
 export const redLine = (message: string) =>
   `JavaScript can't read the code here. ${(explainError(message) ?? `${message}.`).replaceAll("`", "")} The mistake could also be just before this.`;
