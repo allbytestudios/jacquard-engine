@@ -64,6 +64,17 @@ export function isInside(form: Form, [x, y]: Place): boolean {
   return inside;
 }
 
+/** How far a place is from the nearest line of a shape. */
+export function distanceToLine(form: Form, [x, y]: Place): number {
+  if (form.kind === "circle") return Math.abs(Math.hypot(x - form.x, y - form.y) - form.radius);
+  const corners = cornersOf(form);
+  return Math.min(...corners.map(([ax, ay], i) => {
+    const [bx, by] = corners[(i + 1) % corners.length]!, dx = bx - ax, dy = by - ay;
+    const along = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - ax - along * dx, y - ay - along * dy);
+  }));
+}
+
 /** A place to drag. One that `adds` is in the middle of a line, and makes a new corner there. */
 export interface Handle { readonly at: Place; readonly index: number; readonly adds?: boolean }
 

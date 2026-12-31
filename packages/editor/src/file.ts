@@ -26,16 +26,18 @@ export async function readProject(text: string): Promise<Project> {
   return project;
 }
 
-export function withoutScripts(node: NodeFile): NodeFile {
+/** Scripts are code, which the editor doesn't have. Only the ones it knows can stay. */
+export function withoutScripts(node: NodeFile, except: readonly string[] = []): NodeFile {
   if (typeof node !== "object" || node === null || Array.isArray(node)) return node; // the engine says what is wrong
-  const { scripts: _, ...rest } = node;
-  return Array.isArray(rest.children) ? { ...rest, children: rest.children.map(withoutScripts) } : rest;
+  const { scripts, ...rest } = node as NodeFile;
+  const kept = Object.entries(scripts ?? {}).filter(([name]) => except.includes(name));
+  if (kept.length > 0) rest.scripts = Object.fromEntries(kept);
+  return Array.isArray(rest.children) ? { ...rest, children: rest.children.map((child) => withoutScripts(child, except)) } : rest;
 }
 
 /** The engine reads the sheets, animations and scenes, so its checks are the only ones. */
 async function checkProject({ files, pictures }: Project): Promise<void> {
   if (typeof files.scenes !== "object" || files.scenes === null || Array.isArray(files.scenes)) throw new FileError("scenes", "expected { }");
-  // Scripts are code, which the editor doesn't have.
   const scenes = Object.fromEntries(Object.entries(files.scenes).map(([name, scene]) => [name, withoutScripts(scene)]));
   const start = freeName("empty", scenes);
   const world = await World.open({ project: { ...files, scenes: { ...scenes, [start]: {} } }, start });

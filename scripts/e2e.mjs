@@ -1511,6 +1511,128 @@ async function shapesATable() {
   assert.deepEqual(errors, []);
 }
 
+/** A room is made from three pictures, without writing code, and played. */
+async function buildsARoom() {
+  const { page, errors, shot, press } = await open({ wasm: true });
+  await page.goto("http://localhost:4173/#editor");
+  const field = (name) => page.getByRole("spinbutton", { name, exact: true });
+  const saved = () => page.evaluate(() => new Promise((resolve) => {
+    const opening = indexedDB.open("jacquard");
+    opening.onsuccess = () => {
+      const reading = opening.result.transaction("records").objectStore("records").get("editor/project");
+      reading.onsuccess = () => { opening.result.close(); resolve(JSON.parse(reading.result)); };
+    };
+  }));
+  const part = async (name) => (await saved()).scenes.room.children.find((child) => child.name === name);
+  const pictures = await page.evaluate(() => {
+    const draw = (width, height, boxes) => {
+      const canvas = Object.assign(document.createElement("canvas"), { width, height }), context = canvas.getContext("2d");
+      for (const [color, ...box] of boxes) { context.fillStyle = color; context.fillRect(...box); }
+      return canvas.toDataURL("image/png").split(",")[1];
+    };
+    return {
+      floor: draw(200, 150, [["#b98d5f", 0, 0, 200, 150], ["#d8c7a3", 0, 0, 200, 30]]),
+      table: draw(48, 32, [["#5e3c22", 2, 12, 5, 20], ["#5e3c22", 41, 12, 5, 20], ["#8a5a34", 0, 0, 48, 16]]),
+      hero: draw(60, 96, [0, 1, 2].flatMap((row) => [0, 1, 2].flatMap((i) => [["#c8553d", i * 20 + 5, row * 32 + 12, 10, 10], ["#f0c9a0", i * 20 + 5, row * 32 + 3, 10, 9],
+        ["#2b3a55", i * 20 + 5 + i, row * 32 + 22, 3, 8], ["#35476a", i * 20 + 12 - i, row * 32 + 22, 3, 8]]))),
+    };
+  });
+  await page.getByLabel("Pictures to import").setInputFiles(Object.entries(pictures).map(([name, data]) => ({ name: `${name}.png`, mimeType: "image/png", buffer: Buffer.from(data, "base64") })));
+  await page.getByText("3 pictures were added.").waitFor();
+  const list = (heading, name) => page.locator(".jq-side .jq-section").filter({ has: page.getByRole("heading", { name: heading, exact: true }) }).getByRole("button", { name, exact: true });
+  await list("Sheets", "table").click();
+  await press("New object");
+  await list("Sheets", "hero").click();
+  await press("Eight directions");
+  await press("Make the animations");
+  await page.getByText("All eight directions are there.").waitFor();
+  await list("Animations", "hero").click();
+  await press("New character");
+
+  // The room is as large as the floor, and the camera shows all of it.
+  await list("Sheets", "floor").click();
+  await press("Room with this floor");
+  assert.deepEqual((await part("camera")).zoom, 4);
+  assert.deepEqual((await part("walls")).children[0].outline, [[-100, -75], [100, -75], [100, 75], [-100, 75]]);
+  // The wall at the back starts below the picture of the wall. Its corners are dragged there together, as numbers would be.
+  const canvas = page.locator(".jq-shape-canvas"), box = await settled(canvas);
+  const zoom = Math.floor(Math.min((box.width - 80) / 200, (box.height - 80) / 150));
+  const at = (x, y) => [box.x + box.width / 2 + x * zoom, box.y + box.height / 2 + y * zoom];
+  const drag = async (from, to) => {
+    await page.mouse.move(...at(...from));
+    await page.mouse.down();
+    await page.mouse.move(...at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2));
+    await page.mouse.move(...at(...to));
+    await page.mouse.up();
+  };
+  await page.locator(".jq-editor-side .jq-purpose-solid").click();
+  await drag([-100, -75], [-100, -45]);
+  await drag([100, -75], [100, -45]);
+  assert.deepEqual((await part("walls")).children[0].outline, [[-100, -45], [100, -45], [100, 75], [-100, 75]]);
+
+  // An object from the list on the right, and one that is dragged in from the left.
+  await page.getByRole("combobox", { name: "Place an object" }).click();
+  await page.getByRole("option", { name: "table" }).click();
+  await page.locator(".jq-editor-side .jq-link[aria-current]").getByText("table").waitFor();
+  await list("Objects", "hero").dragTo(canvas, { targetPosition: { x: box.width / 2 - 70 * zoom, y: box.height / 2 + 10 * zoom } });
+  assert.deepEqual((await part("things")).children, [{ scene: "table", name: "table", x: 0, y: 0 }, { scene: "hero", name: "hero", x: -70, y: 10 }]);
+  // Moving one is one step to undo. Clicking the table takes it, also while the floor is chosen.
+  await page.locator(".jq-editor-side .jq-list").getByRole("button", { name: "floor", exact: true }).click();
+  await drag([0, -10], [20, 0]);
+  assert.deepEqual((await part("things")).children[0], { scene: "table", name: "table", x: 20, y: 10 });
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Control+d");
+  assert.deepEqual((await part("things")).children.map(({ name, x, y }) => [name, x, y]), [["table", 10, 10], ["table-2", 18, 18], ["hero", -70, 10]]);
+  await page.keyboard.press("Delete");
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Control+z");
+  assert.equal((await part("things")).children.length, 2);
+  // The size, and a name for scripts.
+  await list("Objects", "table").click();
+  await list("Rooms", "room").click();
+  await page.locator(".jq-editor-side .jq-list").getByRole("button", { name: "table", exact: true }).click();
+  await field("Size").fill("1.5");
+  await page.locator(".jq-shape-fields").getByLabel("Name", { exact: true }).fill("desk");
+  await page.keyboard.press("Enter");
+  assert.deepEqual((await part("things")).children[0], { scene: "table", name: "desk", x: 10, y: 10, scale: 1.5 });
+
+  // An area to the right of the table, which he only reaches by walking around it.
+  await press("Area");
+  await page.getByLabel("Name of the area").fill("goal");
+  await page.keyboard.press("Enter");
+  for (const [name, value] of [["Middle, across", 85], ["Middle, down", 10], ["Width", 20], ["Height", 60]]) await field(name).fill(String(value));
+  await page.keyboard.press("Tab");
+  await shot("editor-room");
+
+  await press("Play");
+  const game = page.locator(".jq-walk canvas").first(), notice = page.locator(".jq-walk-foot p");
+  assert.deepEqual(await page.locator(".jq-walk-lines").boundingBox(), await settled(game));
+  await page.getByText("Show the shapes", { exact: true }).last().click();
+  const hold = async (key, ms) => {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(ms);
+    await page.keyboard.up(key);
+  };
+  await hold("ArrowRight", 2000);
+  assert.equal(await notice.textContent(), "", "the table is in the way");
+  await shot("editor-play");
+  await hold("ArrowDown", 200);
+  await hold("ArrowRight", 2000);
+  await notice.getByText("In the area goal").waitFor();
+  await page.keyboard.press("Escape");
+  await notice.waitFor({ state: "detached" });
+
+  // The table can't be deleted while it is in the room, and everything is there after opening the page again.
+  await list("Objects", "table").click();
+  await press("Delete object");
+  await page.getByText("table is in room. Delete it there first.").waitFor();
+  const before = await saved();
+  await page.reload();
+  await list("Rooms", "room").click();
+  await page.locator(".jq-editor-side .jq-list").getByRole("button", { name: "desk", exact: true }).waitFor();
+  assert.deepEqual(await saved(), before);
+  assert.deepEqual(errors, []);
+}
+
 async function walksInARoom() {
   const { page, errors, shot } = await open({ wasm: true });
   await page.goto("http://localhost:4173/#room");
@@ -1563,7 +1685,7 @@ async function walksInARoom() {
 
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet, shapesATable]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet, shapesATable, buildsARoom]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

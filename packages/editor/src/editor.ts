@@ -1,8 +1,8 @@
-// The editor for sprite sheets, animations and the shapes of objects.
+// The editor for sprite sheets, animations, objects with their shapes, and rooms.
 import { cellSize } from "@jacquard-engine/core";
 import { openRecords, type Records } from "@jacquard-engine/studio/src/lessons/records";
 import { button, choose, element, icon } from "@jacquard-engine/studio/src/ui";
-import { ArrowLeft, Compass, Download, FilePlus, Film, FolderOpen, Footprints, Image as ImageIcon, ImagePlus, Plus, Redo2, Shapes, Undo2, UserRound, X } from "lucide";
+import { ArrowLeft, Compass, DoorOpen, Download, FilePlus, Film, FolderOpen, Footprints, Image as ImageIcon, ImagePlus, Plus, Redo2, Shapes, Undo2, UserRound, X } from "lucide";
 import { animationPanel, walkingSpeed } from "./animation-panel";
 import { guessFeet, guessGrid, isEmptyCell, shareFeet } from "./cut";
 import { askDirections, hasDirection } from "./directions";
@@ -15,7 +15,10 @@ import { addDirections, addSet, addSheet, cellOf, emptyProject, framesOf, freeNa
 import { sheetPanel } from "./sheet-panel";
 import { objectPanel } from "./object-panel";
 import { addObject, animatedThing, filledPart, guessBase, guessFeetCircle, person, thing } from "./objects";
-import { openRoom, walkingSet, type RoomOptions } from "./room";
+import { openRoom, playRoom, walkingSet, type RoomOptions } from "./room";
+import { roomPanel } from "./room-panel";
+import { DRAGGED } from "./room-view";
+import { isRoom, newRoom } from "./rooms";
 
 export type Selection = { kind: "sheet"; name: string } | { kind: "set"; set: string } | { kind: "animation"; set: string; name: string } | { kind: "object"; name: string } | undefined;
 
@@ -104,20 +107,21 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
   const importButton = () => button({ icon: ImagePlus, label: "Import pictures", variant: "brand", onClick: () => pictureInput.click() });
   const bar = element("div", "jq-bar",
     ...(onExit ? [button({ icon: ArrowLeft, label: "Back", iconOnly: true, onClick: onExit })] : []),
-    element("h1", "jq-title", "Sprites and shapes"), undo, redo, importButton(),
+    element("h1", "jq-title", "Game editor"), undo, redo, importButton(),
     button({ icon: FilePlus, label: "New", onClick: () => void replaceWith(emptyProject(), "Start with an empty project?") }),
     button({ icon: FolderOpen, label: "Open", onClick: () => projectInput.click() }),
     button({ icon: Download, label: "Save a copy", hint: "Downloads the project as one file", onClick: saveCopy }), pictureInput, projectInput);
 
   // The list on the left
-  const sheetList = element("div", "jq-list"), setList = element("div", "jq-list"), objectList = element("div", "jq-list");
+  const sheetList = element("div", "jq-list"), setList = element("div", "jq-list"), objectList = element("div", "jq-list"), roomList = element("div", "jq-list");
   const side = element("nav", "jq-side", element("div", "jq-section", element("h3", "", "Sheets"), sheetList),
     element("div", "jq-section", element("h3", "", "Animations"), setList,
       button({ icon: Plus, label: "New set", onClick: () => {
         const set = freeName("character", history.now.files.animations ?? {});
         shared.edit((before) => addSet(before, set), undefined, { kind: "set", set });
       } })),
-    element("div", "jq-section", element("h3", "", "Objects"), objectList));
+    element("div", "jq-section", element("h3", "", "Objects"), objectList),
+    element("div", "jq-section", element("h3", "", "Rooms"), roomList, button({ icon: Plus, label: "Empty room", hint: "A new room without a floor", onClick: () => makeRoom() })));
   side.setAttribute("aria-label", "Project");
   const center = element("div", "jq-editor-center"), properties = element("div", "jq-editor-side");
   const kept = element("p", "jq-kept", records.lasting ? "Kept in this browser only. Save a copy now and then." : "This browser keeps nothing. Save a copy before you close the page.");
@@ -137,8 +141,9 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
     redo.disabled = !history.canRedo;
     showLists();
 
-    // A panel stays while the same thing is selected, so that someone can go on typing. It has a list of the sheets, so it is made again for a new one.
-    const wanted = JSON.stringify([selection, selection?.kind === "animation" && Object.keys(files.sheets)]);
+    // A panel stays while the same thing is selected, so that someone can go on typing. Some have a list of the sheets or objects, so they are made again for a new one.
+    const inRoom = selection?.kind === "object" && isRoom(files.scenes[selection.name]!);
+    const wanted = JSON.stringify([selection, (inRoom || selection?.kind === "animation") && Object.keys(files.sheets), inRoom && Object.keys(files.scenes)]);
     if (!panel || wanted !== panelOf) {
       side.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
       panel?.destroy?.();
@@ -164,8 +169,15 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
     sheetList.replaceChildren(...Object.keys(sheets).map((name) => item(name, ImageIcon, { kind: "sheet", name })));
     setList.replaceChildren(...Object.entries(animations).flatMap(([set, all]) =>
       [item(set, Footprints, { kind: "set", set }), ...Object.keys(all).map((name) => item(name, Film, { kind: "animation", set, name }, "jq-inside"))]));
-    objectList.replaceChildren(...Object.entries(scenes).map(([name, scene]) => item(name, scene.kind === "Character" ? UserRound : Shapes, { kind: "object", name })));
-    if (Object.keys(scenes).length === 0) objectList.replaceChildren(element("p", "jq-note", "Make one from a sheet or a set."));
+    const objects = Object.entries(scenes).filter(([, scene]) => !isRoom(scene)), rooms = Object.entries(scenes).filter(([, scene]) => isRoom(scene));
+    objectList.replaceChildren(...objects.map(([name, scene]) => {
+      const link = item(name, scene.kind === "Character" ? UserRound : Shapes, { kind: "object", name });
+      link.draggable = true;
+      link.addEventListener("dragstart", (event) => event.dataTransfer!.setData(DRAGGED, name));
+      return link;
+    }));
+    roomList.replaceChildren(...rooms.map(([name]) => item(name, DoorOpen, { kind: "object", name })));
+    if (objects.length === 0) objectList.replaceChildren(element("p", "jq-note", "Make one from a sheet or a set."));
     if (focused) [...side.querySelectorAll<HTMLElement>(".jq-link")].find((link) => link.textContent === focused && link.ariaCurrent)?.focus();
   }
 
@@ -173,10 +185,11 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
     if (!selection) return emptyPanel();
     if (selection.kind === "sheet") {
       const { name } = selection;
-      return sheetPanel(shared, name, { animate: () => animate(name), directions: () => void makeDirections(name), object: () => makeThing(name) });
+      return sheetPanel(shared, name, { animate: () => animate(name), directions: () => void makeDirections(name), object: () => makeThing(name), room: () => makeRoom(name) });
     }
     if (selection.kind === "object") {
       const { name } = selection;
+      if (isRoom(history.now.files.scenes[name]!)) return roomPanel(shared, name, { play: () => void play(name), open: (object) => select({ kind: "object", name: object }) });
       return objectPanel(shared, name, { tryIt: () => void room({ object: name }) });
     }
     if (selection.kind === "animation") {
@@ -254,6 +267,20 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
     } catch (error) {
       say((error as Error).message);
     }
+  }
+
+  async function play(name: string): Promise<void> {
+    try {
+      await playRoom(root, history.now, name);
+    } catch (error) {
+      say((error as Error).message);
+    }
+  }
+
+  function makeRoom(sheet?: string): void {
+    const name = objectName("room");
+    const floor = sheet === undefined ? undefined : { sheet, box: filled(sheet, 0) };
+    shared.edit((before) => addObject(before, name, newRoom(floor)), undefined, { kind: "object", name });
   }
 
   /** The filled part of one frame, for the first guess of a shape. */

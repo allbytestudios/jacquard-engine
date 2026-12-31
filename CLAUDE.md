@@ -46,7 +46,7 @@ learn-by-coding, Phaser's openness), all running in a browser tab. The education
 | `assets` | Loads graphics/sounds/music by name; stock defaults now, uploads later |
 | `wasm` | The core: the node tree, collision, areas, animation, drawing order. `npm run build:core` compiles `core/`; `core/layout.ts` describes its memory for both sides |
 | `world` | Nodes, scripts, and scenes from JSON files, on top of the core |
-| `editor` | The visual editor. So far sprite sheets, animations, and objects with their shapes (`docs/EDITOR.md`, steps B and C) |
+| `editor` | The visual editor. Sprite sheets, animations, objects with their shapes, and rooms (`docs/EDITOR.md`, steps B to D) |
 | `lessons` | The course: topics, lesson texts and tasks, as plain data |
 | `studio` | In-browser editor + compile + test runner + "Play" |
 | `games` | Ready-made games split into learner functions with hidden tests; tic-tac-toe first |
@@ -147,7 +147,7 @@ default) so the host can plug in its own API. **No personal names, and nothing t
   Still to write: the spec boxes, "array" for "list" in the texts, primitive types, "null, undefined and NaN", specs for milestones, checking the learner's own test cases.
 - 2026-12-30: step A of `docs/EDITOR.md` built (read it before engine work): nodes in a tree as in Godot, scenes inside scenes, typed signals, named layers, all from JSON files. `#room` in the playground
   is the example (`apps/playground/room/`). A site needs `'wasm-unsafe-eval'` in its security policy before it can show such a game; the studio and lessons don't use the core yet.
-- 2026-12-30: steps B and C built: the editor for sprite sheets, animations and shapes (`packages/editor`, `#editor` in the playground). `project.ts` and `objects.ts` have every edit as a plain function; the panels only call those. It isn't
+- 2026-12-30: steps B to D built: the editor for sprite sheets, animations, shapes and rooms (`packages/editor`, `#editor` in the playground). `project.ts`, `objects.ts` and `rooms.ts` have every edit as a plain function; the panels only call those. It isn't
   in the bundle for host sites (`build:studio`) yet.
 - Shortcuts: write them as on Windows (`Ctrl+Z`, `F1`). `studio/src/keys.ts` shows them as they are on a Mac, in all texts (`rich`) and button hints.
 - **Port 8140 is reserved for the local private-site preview** (8060 and its neighbours belong to other projects):

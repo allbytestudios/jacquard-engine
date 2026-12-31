@@ -57,8 +57,10 @@
 .jq-purpose-feet svg { color: #ffd166; }
 .jq-shape-fields { margin: 0 12px; padding: 12px 0; border-top: 1px solid var(--wa-color-surface-border); }
 /* As wide as the game in it, so that the shapes are drawn exactly over it. */
-.jq-walk { position: relative; width: fit-content; max-width: 100%; }
+.jq-walk { position: relative; width: fit-content; max-width: 100%; margin: auto; }
 .jq-walk canvas { border-radius: 8px; }
+/* Low screens show the whole game, smaller. */
+.jq-walk canvas:not(.jq-walk-lines) { width: auto !important; max-height: calc(100vh - 260px); }
 .jq-walk-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .jq-walk-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
 .jq-walk-foot p { margin: 0; }

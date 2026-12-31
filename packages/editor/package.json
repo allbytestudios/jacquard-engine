@@ -11,5 +11,8 @@
     "@jacquard-engine/studio": "0.1.0",
     "@jacquard-engine/world": "0.1.0",
     "lucide": "^1.96.0"
+  },
+  "devDependencies": {
+    "@jacquard-engine/wasm": "0.1.0"
   }
 }

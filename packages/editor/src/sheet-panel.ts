@@ -1,7 +1,7 @@
 import { cellSize } from "@jacquard-engine/core";
 import { button, element } from "@jacquard-engine/studio/src/ui";
 import type { SheetFile } from "@jacquard-engine/world";
-import { Compass, Film, Shapes, X } from "lucide";
+import { Compass, DoorOpen, Film, Shapes, X } from "lucide";
 import { countThatFits } from "./cut";
 import type { Panel, Shared } from "./editor";
 import { nameField, numberField, switchField } from "./fields";
@@ -10,7 +10,7 @@ import { cutSheet, removeSheet, renameSheet, usesOfSheet } from "./project";
 import { SheetView } from "./sheet-view";
 
 /** How a sheet is cut into frames, and where its feet are. */
-export function sheetPanel(shared: Shared, name: string, actions: { animate(): void; directions(): void; object(): void }): Panel {
+export function sheetPanel(shared: Shared, name: string, actions: { animate(): void; directions(): void; object(): void; room(): void }): Panel {
   const sheet = (): SheetFile => shared.project.files.sheets[name]!;
   const picture = () => shared.pictures.of(shared.project, name);
   const cut = (changes: Partial<SheetFile>, group: string) => {
@@ -53,6 +53,7 @@ export function sheetPanel(shared: Shared, name: string, actions: { animate(): v
         button({ icon: Film, label: "New animation", variant: "brand", onClick: actions.animate }),
         button({ icon: Compass, label: "Eight directions", onClick: actions.directions }),
         button({ icon: Shapes, label: "New object", hint: "Something with this picture, and its shapes", onClick: actions.object }),
+        button({ icon: DoorOpen, label: "Room with this floor", hint: "A new room as large as this picture", onClick: actions.room }),
         button({ icon: X, label: "Delete sheet", onClick: remove }))),
     refresh() {
       const now = sheet(), { image } = picture(), size = cellSize(image, now);

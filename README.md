@@ -24,7 +24,7 @@ Named after the Jacquard machine (1804), the punched-card loom attachment that w
 | `@jacquard-engine/assets` | Loads graphics, sounds and music by name (stock defaults; uploads later) |
 | `@jacquard-engine/wasm` | The core in WebAssembly: node tree, collision, animation, drawing order |
 | `@jacquard-engine/world` | Nodes, scripts and scenes from JSON files, on top of the core |
-| `@jacquard-engine/editor` | The visual editor: so far sprite sheets, animations and collision shapes |
+| `@jacquard-engine/editor` | The visual editor: sprite sheets, animations, collision shapes and rooms |
 | `@jacquard-engine/studio` | The in-browser editor, compiler and sandboxed test runner |
 | `@jacquard-engine/lessons` | Coding lessons, as plain data |
 | `@jacquard-engine/games` | Ready-made games split into functions to write, with hidden tests |

@@ -1,0 +1,93 @@
+// Runs a scene in a dialog, with the engine itself, and can draw the shapes over it.
+import "@awesome.me/webawesome/dist/components/dialog/dialog.js";
+import { walkingKeys } from "@jacquard-engine/core";
+import { element } from "@jacquard-engine/studio/src/ui";
+import { Area, showGame, Walk, type AnyNode, type GameOptions, type GameView, type ProjectFile } from "@jacquard-engine/world";
+import { switchField } from "./fields";
+import type { ObjectShape } from "./objects";
+import { COLORS, paintShape } from "./paint-shapes";
+
+export interface GameDialog {
+  title: string;
+  /** What the picture is, for people who can't see it. */
+  label: string;
+  note?: string;
+  files: ProjectFile;
+  images: GameOptions["images"];
+  start: string;
+  screen: { width: number; height: number };
+  /** The shapes of the nodes at these paths, measured from the node. Without a path they are the scene's own. */
+  shapes: readonly { path?: string; shapes: readonly ObjectShape[] }[];
+  showShapes: boolean;
+  /** What to call an area. Default is its own name. */
+  areaName?(path: string | undefined, area: string): string;
+}
+
+export async function playInDialog(parent: HTMLElement, options: GameDialog): Promise<void> {
+  const { title, label, note = "", files, images, start, screen, areaName = (_, area) => area } = options;
+  let { showShapes } = options;
+  const place = element("div", "jq-walk"), lines = element("canvas", "jq-walk-lines"), notice = element("p", "jq-note", "");
+  notice.setAttribute("role", "status");
+  const lineSwitch = switchField("Show the shapes", (on) => (showShapes = on));
+  lineSwitch.set(showShapes);
+  const dialog = element("wa-dialog", "", element("p", "", "Walk with the arrow keys or W, A, S and D.", ...(note ? [` ${note}`] : [])), place, element("div", "jq-walk-foot", lineSwitch.element, notice));
+  dialog.label = title;
+  dialog.style.setProperty("--width", `${screen.width + 60}px`);
+  parent.append(dialog);
+  let view: GameView | undefined;
+  let frame = 0;
+  dialog.addEventListener("wa-after-hide", (event) => {
+    if (event.target !== dialog) return;
+    cancelAnimationFrame(frame);
+    view?.destroy();
+    dialog.remove();
+  });
+  dialog.open = true;
+  let opened: GameView;
+  try {
+    opened = await showGame(place, { images, keys: walkingKeys, scripts: { Walk }, start, screen: { ...screen, background: "#0d1628" }, label, project: files });
+  } catch (error) {
+    dialog.remove();
+    throw error;
+  }
+  if (!dialog.isConnected) return opened.destroy(); // it was closed while the game was opening
+  view = opened;
+
+  const { root } = opened.world;
+  const nodes = options.shapes.map(({ path, shapes }) => ({ path, shapes, node: path === undefined ? root : root.find(path) }));
+  const inside = new Set<string>();
+  for (const { path, node } of nodes) {
+    for (const area of areasIn(node, path === undefined ? nodes.map((one) => one.node) : [])) {
+      const name = areaName(path, area.name);
+      const tell = () => (notice.textContent = inside.size > 0 ? `In the area ${[...inside].join(" and ")}` : "");
+      const note = (is: boolean) => () => {
+        inside[is ? "add" : "delete"](name);
+        tell();
+      };
+      area.on("enter", note(true));
+      area.on("leave", note(false));
+      if (area.visitors.size > 0) note(true)(); // someone started in it
+    }
+  }
+  Object.assign(lines, { width: screen.width * 2, height: screen.height * 2 });
+  place.append(lines);
+  const context = lines.getContext("2d")!;
+  const drawLines = () => {
+    frame = requestAnimationFrame(drawLines);
+    context.setTransform(2, 0, 0, 2, 0, 0);
+    context.clearRect(0, 0, screen.width, screen.height);
+    if (!showShapes) return;
+    const { camera } = opened.world, zoom = camera?.zoom ?? 1, middle = camera?.worldPosition ?? { x: 0, y: 0 };
+    for (const { path, shapes, node } of nodes) {
+      const { x, y } = node.worldPosition, scale = node.worldScale;
+      const at = (px: number, py: number) => [screen.width / 2 + (x + px * scale - middle.x) * zoom, screen.height / 2 + (y + py * scale - middle.y) * zoom] as const;
+      for (const { form, purpose, name } of shapes) paintShape(context, form, COLORS[purpose], at, zoom * scale, purpose === "area" && inside.has(areaName(path, name)));
+    }
+  };
+  drawLines();
+}
+
+/** The areas in a node, but not in the ones that have shapes of their own. */
+function areasIn(node: AnyNode, without: readonly AnyNode[]): Area[] {
+  return node.children.filter((child) => !without.includes(child)).flatMap((child) => [...(child instanceof Area ? [child] : []), ...areasIn(child, without)]);
+}

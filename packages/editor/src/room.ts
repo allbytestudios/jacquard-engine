@@ -1,14 +1,11 @@
-// A room to try things in, with the engine itself: a character walks, and there can be an object to walk around.
-import "@awesome.me/webawesome/dist/components/dialog/dialog.js";
-import { walkingKeys } from "@jacquard-engine/core";
-import { element } from "@jacquard-engine/studio/src/ui";
-import { Area, showGame, Walk, type AnimationFile, type GameView, type NodeFile } from "@jacquard-engine/world";
-import { switchField } from "./fields";
+// Rooms to walk in, with the engine itself: one that is made for trying an object, and the rooms of the project.
+import type { AnimationFile, NodeFile } from "@jacquard-engine/world";
 import { withoutScripts } from "./file";
+import { playInDialog } from "./game";
 import { around, filledPart, guessFeetCircle, isCharacter, person, picturesOf, shapesOf, visiblePart, type ObjectShape } from "./objects";
-import { COLORS, paintShape } from "./paint-shapes";
 import type { Pictures } from "./pictures";
 import { directions, framesOf, freeName, splitName, type Project } from "./project";
+import { SCREEN as ROOM_SCREEN, thingsIn } from "./rooms";
 import { boundsOf, type Bounds } from "./shapes";
 
 const SCREEN = { width: 640, height: 420 };
@@ -109,81 +106,65 @@ export async function openRoom(parent: HTMLElement, project: Project, pictures: 
   const room = freeName("room", scenes), someone = freeName("someone", files.animations ?? {});
   setOf(walker.scene)!.animations = someone;
 
-  const place = element("div", "jq-walk"), lines = element("canvas", "jq-walk-lines"), notice = element("p", "jq-note", "");
-  notice.setAttribute("role", "status");
-  let showLines = thing !== undefined || walk === undefined;
-  const lineSwitch = switchField("Show the shapes", (on) => (showLines = on));
-  lineSwitch.set(showLines);
-  const dialog = element("wa-dialog", "", element("p", "", "Walk with the arrow keys or W, A, S and D."), place, element("div", "jq-walk-foot", lineSwitch.element, notice));
-  dialog.label = thing ? `Try ${object}` : "Walk around";
-  dialog.style.setProperty("--width", `${SCREEN.width + 60}px`);
-  parent.append(dialog);
-  let view: GameView | undefined;
-  let frame = 0;
-  dialog.addEventListener("wa-after-hide", (event) => {
-    if (event.target !== dialog) return;
-    cancelAnimationFrame(frame);
-    view?.destroy();
-    dialog.remove();
-  });
-  dialog.open = true;
-  let opened: GameView;
-  try {
-    opened = await showGame(place, {
-      images, keys: walkingKeys, scripts: { Walk }, start: room,
-      screen: { ...SCREEN, background: "#1f2f55" },
-      label: thing ? `A room with ${object} in it, and someone to walk with.` : "A room to walk in, with your character.",
-      project: {
-        layers: files.layers, sheets, animations: { ...files.animations, [someone]: walker.animations },
-        scenes: {
-          ...scenes,
-          [room]: { children: [
-            { kind: "Camera", zoom }, { kind: "Sprite", sheet: floor },
-            { kind: "Solid", children: [{ kind: "Shape", outline: [[-x, top], [x, top], [x, y], [-x, y]] }] },
-            { name: "things", sorted: true, children: things },
-          ] },
-        },
+  await playInDialog(parent, {
+    title: thing ? `Try ${object}` : "Walk around",
+    label: thing ? `A room with ${object} in it, and someone to walk with.` : "A room to walk in, with your character.",
+    files: {
+      layers: files.layers, sheets, animations: { ...files.animations, [someone]: walker.animations },
+      scenes: {
+        ...scenes,
+        [room]: { children: [
+          { kind: "Camera", zoom }, { kind: "Sprite", sheet: floor },
+          { kind: "Solid", children: [{ kind: "Shape", outline: [[-x, top], [x, top], [x, y], [-x, y]] }] },
+          { name: "things", sorted: true, children: things },
+        ] },
       },
-    });
-  } catch (error) {
-    dialog.remove();
-    throw error;
-  }
-  if (!dialog.isConnected) {
-    opened.destroy(); // it was closed while the game was opening
-    return undefined;
-  }
-  view = opened;
-
-  const { root } = opened.world;
-  const inside = new Set<string>();
-  const areas = own === undefined ? [] : areasIn(root.find("things/object"));
-  for (const area of areas) {
-    const tell = () => (notice.textContent = inside.size > 0 ? `In the area ${[...inside].join(" and ")}` : "");
-    area.on("enter", () => { inside.add(area.name); tell(); });
-    area.on("leave", () => { inside.delete(area.name); tell(); });
-  }
-  Object.assign(lines, { width: SCREEN.width * 2, height: SCREEN.height * 2 });
-  place.append(lines);
-  const context = lines.getContext("2d")!;
-  const drawLines = () => {
-    frame = requestAnimationFrame(drawLines);
-    context.setTransform(2, 0, 0, 2, 0, 0);
-    context.clearRect(0, 0, SCREEN.width, SCREEN.height);
-    if (!showLines) return;
-    for (const [name, shapes] of [["walker", walker.shapes], ["object", thing?.shapes ?? []]] as const) {
-      if (shapes.length === 0) continue;
-      const { x: nodeX, y: nodeY } = root.find(`things/${name}`).worldPosition;
-      const at = (px: number, py: number) => [SCREEN.width / 2 + (nodeX + px) * zoom, SCREEN.height / 2 + (nodeY + py) * zoom] as const;
-      for (const { form, purpose, name: area } of shapes) paintShape(context, form, COLORS[purpose], at, zoom, purpose === "area" && inside.has(area));
-    }
-  };
-  drawLines();
+    },
+    images, start: room, screen: SCREEN, showShapes: thing !== undefined || walk === undefined,
+    shapes: [{ path: "things/walker", shapes: walker.shapes }, ...(thing ? [{ path: "things/object", shapes: thing.shapes }] : [])],
+  });
   return undefined;
 }
 
-function areasIn(node: { children: readonly unknown[] }): Area[] {
-  return (node.children as { children: readonly unknown[] }[]).flatMap((child) => [...(child instanceof Area ? [child] : []), ...areasIn(child)]);
+/** Plays a room of the project. Characters walk with their own animations. */
+export async function playRoom(parent: HTMLElement, project: Project, room: string): Promise<void> {
+  const files = structuredClone(project.files), animations = (files.animations ??= {});
+  const stuck: string[] = [];
+  let walkers = 0;
+  for (const [name, scene] of Object.entries(files.scenes)) {
+    const copy = withoutScripts(scene, ["Walk"]);
+    files.scenes[name] = copy;
+    if (copy.kind !== "Character" || !copy.scripts?.Walk) continue;
+    // `Walk` plays walk-down, stand-down and so on. The project may have other names for them, or no pictures for standing.
+    const body = setOf(copy), found = body && walkingSet(project, String(body.animations));
+    if (body && found) {
+      const set = freeName(`${name} walking`, animations);
+      animations[set] = found;
+      Object.assign(body, { animations: set, name: "body" });
+      delete body.play;
+      delete copy.scripts.Walk.sprite;
+    } else {
+      delete copy.scripts;
+      stuck.push(name);
+    }
+  }
+  const things = thingsIn(project, room);
+  for (const { object } of things) if (files.scenes[object]?.scripts?.Walk) walkers++;
+  // Someone who can't walk has no script any more, so settings for it have to go too.
+  for (const { node } of placed(files.scenes[room]!)) if (stuck.includes(String(node.scene))) delete node.scripts;
+  const here = stuck.filter((name) => things.some(({ object }) => object === name));
+  const note = here.length > 0 ? `${here.join(", ")} can't walk: that needs all eight directions.` : walkers === 0 ? "Nobody is here to walk with yet. Place a character." : "";
+  await playInDialog(parent, {
+    title: room, label: `The room ${room}, to walk around in.`, note, files, start: room, screen: ROOM_SCREEN, showShapes: false,
+    images: Object.fromEntries(Object.entries(project.pictures).map(([name, url]) => [name, { url }])),
+    shapes: [{ shapes: shapesOf(project, room) }, ...things.map(({ path, object }) => ({ path, shapes: shapesOf(project, object) }))],
+    areaName: (path, area) => (path === undefined ? area : `${area} of ${path.split("/").at(-1)}`),
+  });
+}
+
+/** The nodes that are other scenes, wherever they are. */
+function placed(node: NodeFile): { node: NodeFile }[] {
+  return [...(node.scene === undefined ? [] : [{ node }]), ...(node.children ?? []).flatMap(placed)];
 }
 
 /** The box around what can be seen of an object and what it blocks, measured from its feet. */

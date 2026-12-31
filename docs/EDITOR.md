@@ -1,6 +1,6 @@
 # Design: nodes, scenes and the visual editor
 
-Status: 2026-12-30. Steps A, B and C are built (section 5). The rest is a design.
+Status: 2026-12-30. Steps A to D are built (section 5). The rest is a design.
 
 **The owner's direction:** everything happens in the browser: writing code, making the game and running it. Import a sprite sheet and say how many frames it
 has. See the animation and control its timing. Draw collision shapes at the size of the sprite, and over a background. Place backgrounds and assets, each
@@ -203,6 +203,13 @@ matched the earlier TypeScript version in 300,000 random moves, and that version
 - "Try it" puts the object in a room with someone to walk with: the project's own character, or a drawn figure. It draws the shapes over the game and says which area he is in.
 - Scripts don't run there, because the editor has no code yet. They stay in the file.
 - Not yet: capsules, "outline from the picture", other shapes for single frames, and choosing layers.
+
+**Step D was built on 2026-12-30:** rooms. A room is a scene with a camera, and rooms and objects are kept apart in the list by that.
+- "Room with this floor" makes one as large as a picture, with walls around it and a camera that shows it. Objects are placed from a list or dragged in. Pictures can be behind the objects or in front of them.
+- Drag, nudge, copy (Ctrl+D), remove, size, snap, undo. Walls and areas are the same shapes as in objects. The editor draws in the engine's own order, and a test compares the two.
+- A picture as large as one that is already in the room lands exactly on it, because artists draw the layers of a room that way.
+- "Play" runs the room in the engine, with the shapes over it if you like. It is on the page itself, not in the sandbox: only the engine's own `Walk` script runs, never code from a project.
+- Not yet: other scripts, a second room behind a door, a tree where one thing can be put in another, the running game's live tree, and a camera that follows.
 
 Measured in Node on the owner's computer, in milliseconds for one update of characters that each have a shape and an animation:
 

@@ -16,14 +16,14 @@ export interface ObjectShape {
 }
 
 /** Where a node is, measured from the feet of its object. */
-interface Spot { x: number; y: number; scale: number }
+export interface Spot { x: number; y: number; scale: number }
 interface Found { shape: NodeFile; parent: NodeFile; above: NodeFile | undefined; spot: Spot }
 
-const number = (value: unknown, otherwise: number) => (typeof value === "number" ? value : otherwise);
-const within = (node: NodeFile, { x, y, scale }: Spot): Spot =>
+export const number = (value: unknown, otherwise: number) => (typeof value === "number" ? value : otherwise);
+export const within = (node: NodeFile, { x, y, scale }: Spot): Spot =>
   ({ x: x + number(node.x, 0) * scale, y: y + number(node.y, 0) * scale, scale: scale * number(node.scale, 1) });
 /** Hundredths of a pixel are enough, and keep files readable. */
-const tidy = (value: number) => Math.round(value * 100) / 100;
+export const tidy = (value: number) => Math.round(value * 100) / 100;
 
 function findShapes(root: NodeFile): Found[] {
   const found: Found[] = [];
@@ -240,6 +240,17 @@ export function namesBeside(project: Project, object: string, index: number): st
 
 /** The part of a frame that isn't see-through, measured from the feet. */
 export function filledPart(pixels: Pixels, sheet: SheetFile, cell: number): Bounds {
+  // Looking at every pixel takes a while for a large picture, and this is asked again while something is dragged.
+  const { columns, rows, margin, gap, feet } = sheet, key = JSON.stringify([columns, rows, margin, gap, feet, cell]);
+  const known = parts.get(pixels) ?? new Map<string, Bounds>();
+  parts.set(pixels, known);
+  const part = known.get(key) ?? measure(pixels, sheet, cell);
+  known.set(key, part);
+  return part;
+}
+const parts = new WeakMap<Pixels, Map<string, Bounds>>();
+
+function measure(pixels: Pixels, sheet: SheetFile, cell: number): Bounds {
   const box = cellBox(pixels, sheet, cell);
   const [feetX, feetY] = sheet.feet ?? [box.width / 2, box.height / 2];
   const part = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
