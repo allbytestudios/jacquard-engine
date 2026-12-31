@@ -1,0 +1,90 @@
+import type { Random } from "@jacquard-engine/core";
+import { Draw, type Core } from "@jacquard-engine/wasm";
+import { FileError, list, number, object, only, text, wholeNumber, type Values } from "./files";
+import type { AnyNode } from "./nodes";
+
+/** A value that can be written to a file. */
+export type Plain = string | number | boolean | null | Plain[] | { [key: string]: Plain };
+
+/**
+ * Something set from outside, by a tool or a test, and not by playing. It is part of the recording, and shows that a player didn't do it.
+ * `set` takes the same properties as a scene file, and settings of scripts: `{ do: "set", node: "things/player", values: { x: 5, scripts: { Walk: { speed: 200 } } } }`.
+ */
+export type Change =
+  | { do: "set"; node: string; values: { [key: string]: Plain } }
+  | { do: "go"; room: string; at?: string }
+  | { do: "remember"; key: string; value: Plain };
+
+/** What reached the game, and in which step: a key that went down or up, a press, another length of the steps, or a change before that step. */
+export type Entry = [step: number, what: "down" | "up" | "press", action: string] | [step: number, what: "seconds", length: number] | [step: number, what: "change", change: Change];
+
+/** Everything that is needed to play a game again exactly: how it began, and what reached it since. It is plain data, for a file. */
+export interface Recording {
+  /** The version of this form. */
+  recording: 1;
+  /** The room it began in. */
+  start: string;
+  seed: string | number;
+  screen: { width: number; height: number };
+  /** What the game already remembered at the start. */
+  memory: { [key: string]: Plain };
+  /** How many steps it has. */
+  steps: number;
+  entries: Entry[];
+  /** How the game looked after some of the steps, as a number. Playing it again compares them. */
+  marks: [step: number, look: number][];
+}
+
+export const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+/** Reads a recording from a file, and says what is wrong with it. */
+export function readRecording(source: string): Recording {
+  let read: unknown;
+  try {
+    read = JSON.parse(source);
+  } catch {
+    throw new FileError("recording", "this isn't JSON");
+  }
+  const file = object(read, "recording");
+  if (file.recording !== 1) throw new FileError("recording", `this is version ${JSON.stringify(file.recording)}, and only version 1 can be read`);
+  only(file, ["recording", "start", "seed", "screen", "memory", "steps", "entries", "marks"], "recording");
+  text(file.start, "recording, start");
+  if (typeof file.seed !== "string") number(file.seed, "recording, seed");
+  const screen = object(file.screen, "recording, screen");
+  number(screen.width, "recording, screen"), number(screen.height, "recording, screen");
+  object(file.memory, "recording, memory");
+  const steps = wholeNumber(file.steps, "recording, steps", 0);
+  let last = 0;
+  for (const [i, value] of list(file.entries, "recording, entries").entries()) {
+    const where = `recording, entry ${i + 1}`, [step, what, data, ...more] = list(value, where);
+    if (wholeNumber(step, where, 0) < last || (step as number) > steps + 1 || more.length > 0) throw new FileError(where, "it is out of order, or too long");
+    last = step as number;
+    if (what === "down" || what === "up" || what === "press") text(data, where);
+    else if (what === "seconds") number(data, where);
+    else if (what === "change") checkChange(object(data, where), where);
+    else throw new FileError(where, `there is no kind ${JSON.stringify(what)}`);
+  }
+  for (const [i, mark] of list(file.marks, "recording, marks").entries()) for (const value of list(mark, `recording, mark ${i + 1}`)) number(value, `recording, mark ${i + 1}`);
+  return file as unknown as Recording;
+}
+
+function checkChange(change: Values, where: string): void {
+  if (change.do === "set") text(change.node, where), object(change.values, where);
+  else if (change.do === "go") text(change.room, where), change.at !== undefined && text(change.at, where);
+  else if (change.do === "remember") text(change.key, where);
+  else throw new FileError(where, `there is no change ${JSON.stringify(change.do)}`);
+}
+
+/** One number for how the game looks now: the room, all that is drawn, where the characters are, and where chance is. Another number means that something is different. */
+export function lookOf(room: string, core: Core, characters: Iterable<AnyNode>, random: Random): number {
+  const { rows, count } = core.drawing;
+  let hash = 2166136261;
+  const mix = (value: number) => void (hash = Math.imul(hash ^ value, 16777619));
+  for (const sign of room) mix(sign.codePointAt(0)!);
+  for (const value of random.state) mix(value);
+  const numbers = new Float64Array(count * Draw.size + 1);
+  numbers.set(rows.subarray(0, count * Draw.size));
+  for (const value of new Int32Array(numbers.buffer)) mix(value);
+  for (const { x, y } of characters) for (const value of new Int32Array(Float64Array.of(x, y).buffer)) mix(value);
+  return hash >>> 0;
+}

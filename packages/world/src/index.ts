@@ -1,6 +1,10 @@
 export { FileError, type AnimationFile, type NodeFile, type ProjectFile, type SheetFile } from "./files";
 export { AnimatedSprite, Area, Camera, Character, Node, Shape, Solid, Sprite, type AnyNode, type Limits, type Way } from "./nodes";
 export { Script, type AnyScript, type ScriptClass, type Scripts } from "./script";
-export { defaultKeys, showGame, type GameOptions, type GameView } from "./show";
+export { defaultKeys } from "./default-keys";
+export { lookAt, lookInside, type Inside, type Look, type Seen } from "./look";
+export { Play, PlayError, type PlayOptions } from "./play";
+export { readRecording, type Change, type Entry, type Plain, type Recording } from "./recording";
+export { showGame, type GameOptions, type GameView } from "./show";
 export { Walk } from "./walk";
 export { World, type Keys, type WorldOptions } from "./world";

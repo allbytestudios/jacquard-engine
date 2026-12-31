@@ -55,6 +55,20 @@ function build(world: World, file: NodeFile, parent: AnyNode | World, { where, s
   return node;
 }
 
+/** Changes a node that is there, with the same properties and checks as in a scene file. */
+export function changeNode(world: World, node: AnyNode, values: Values, where: string): void {
+  const { scripts = {}, ...properties } = values;
+  for (const name of ["name", "kind", "scene", "children"]) if (name in properties) throw new FileError(where, `its ${name} can't be changed`);
+  const settings = Object.entries(object(scripts, `${where}, scripts`));
+  for (const [name] of settings) {
+    const kind = named(world.scripts, name, "script", where);
+    if (!node.scripts.some((script) => script instanceof kind)) throw new FileError(where, `it has no script ${name}`);
+  }
+  // With `scene`, nothing that every file needs is missing.
+  setProperties(world, node, { ...properties, scene: "" } as NodeFile, where);
+  for (const [name, value] of settings) attach(world, node, name, object(value, `${where}, ${name}`), `${where}, ${name}`);
+}
+
 function renamed(node: AnyNode, name: string): AnyNode {
   return Object.assign(node, { name });
 }

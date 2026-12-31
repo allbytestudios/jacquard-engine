@@ -158,6 +158,10 @@ export class Sprite<Signals extends object = object> extends Node<Signals> {
   get flipped(): boolean { return this.flag(Flag.flipped); }
   set flipped(value) { this.setFlag(Flag.flipped, value); }
 
+  /** The sheet it shows, by its name in the project, and which cell of it. */
+  get sheet(): string | undefined { return this.world.sheets[this.removed ? -1 : this.int(Int.sheet)]; }
+  get cell(): number { return this.int(Int.cell); }
+
   /** Shows a sheet, by its name in the project. */
   show(sheet: string, cell = 0): void {
     this.setInt(Int.sheet, this.world.sheet(sheet, cell));

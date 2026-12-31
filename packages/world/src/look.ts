@@ -1,0 +1,81 @@
+import { AnimatedSprite, Area, Sprite, type AnyNode } from "./nodes";
+import type { World } from "./world";
+
+/** A picture in the room. */
+export interface Seen {
+  /** Its name, with the names of what it is in: `things/chest/picture`. */
+  node: string;
+  /** The animation it plays, or its sheet and cell. */
+  shows: string;
+  /** Where its feet are in the room, rounded. */
+  x: number;
+  y: number;
+  /** Whether its feet are on the screen. A large picture can still be partly there when they aren't. */
+  onScreen: boolean;
+}
+
+/** What someone who plays could see now. It is always one whole moment of the game. */
+export interface Look {
+  step: number;
+  /** Seconds of the game. */
+  time: number;
+  room: string;
+  /** While the room changes, nothing can be done, and `sees` is empty. */
+  ready: boolean;
+  player?: { x: number; y: number };
+  sees: Seen[];
+}
+
+/** What only the inside of the game knows: all nodes, also hidden ones, with the settings of their scripts. It is for finding mistakes, not for playing. */
+export interface Inside {
+  node: string;
+  kind: string;
+  x: number;
+  y: number;
+  visible: boolean;
+  /** For an area: who is in it. */
+  visitors?: string[];
+  scripts?: Record<string, Record<string, unknown>>;
+}
+
+const round = (value: number) => Math.round(value * 10) / 10 + 0;
+
+function* all(node: AnyNode, path = "", visible = true): Generator<{ node: AnyNode; path: string; visible: boolean }> {
+  for (const child of node.children) {
+    const here = { node: child, path: path + child.name, visible: visible && child.visible };
+    yield here;
+    yield* all(child, `${here.path}/`, here.visible);
+  }
+}
+
+export function lookAt(world: World): Look {
+  const { room, steps: step, time, player, camera, ready, screen } = world;
+  const look: Look = { step, time: Math.round(time * 1000) / 1000, room, ready, sees: [] };
+  if (player) {
+    const { x, y } = player.worldPosition;
+    look.player = { x: round(x), y: round(y) };
+  }
+  if (!ready) return look;
+  const middle = camera?.center ?? { x: screen.width / 2, y: screen.height / 2 }, zoom = camera?.zoom ?? 1;
+  for (const { node, path, visible } of all(world.root)) {
+    if (!visible || !(node instanceof Sprite) || !node.sheet) continue;
+    const { x, y } = node.worldPosition;
+    const shows = node instanceof AnimatedSprite && node.animation ? node.animation : `${node.sheet} ${node.cell}`;
+    const onScreen = Math.abs(x - middle.x) * zoom <= screen.width / 2 && Math.abs(y - middle.y) * zoom <= screen.height / 2;
+    look.sees.push({ node: path, shows, x: round(x), y: round(y), onScreen });
+  }
+  return look;
+}
+
+export function lookInside(world: World): Inside[] {
+  const paths = new Map<AnyNode, string>([...all(world.root)].map(({ node, path }) => [node, path]));
+  return [...all(world.root)].map(({ node, path, visible }) => {
+    const { x, y } = node.worldPosition;
+    const settings = node.scripts.map((script) => [world.scriptName(script), Object.fromEntries(Object.entries(script).filter(([, value]) => ["number", "string", "boolean"].includes(typeof value)))] as const);
+    return {
+      node: path, kind: node.kind, x: round(x), y: round(y), visible,
+      ...(node instanceof Area && { visitors: [...node.visitors].map((who) => paths.get(who) ?? who.name) }),
+      ...(settings.length > 0 && { scripts: Object.fromEntries(settings) }),
+    };
+  });
+}

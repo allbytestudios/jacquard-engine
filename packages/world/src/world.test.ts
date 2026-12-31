@@ -422,6 +422,7 @@ describe("rooms", () => {
     let presses = 0;
     world.keys.on("press", () => presses++);
     pressed.emit("press", "use");
+    run(1 / 60);
     const { y } = world.player!;
     world.go("yard");
     held.add("down");
@@ -497,5 +498,61 @@ describe("rooms", () => {
     camera.look(0, undefined, { width: 200, height: 100 });
     expect(camera.center).toEqual({ x: 30, y: 25 });
     await expect(open([{ kind: "Camera", limits: [0, 0, -5, 5] }])).rejects.toThrow("expected [left, top, right, bottom]");
+  });
+});
+
+describe("the time of the game", () => {
+  class Waits extends Script {
+    calls: string[] = [];
+    override ready() {
+      this.after(0.5, () => this.calls.push("once"));
+      this.every(0.2, () => this.calls.push("again"));
+    }
+  }
+  const waiting: NodeFile = { kind: "Node", name: "waiting", scripts: { Waits: {} } };
+
+  it("calls a script after a while, and stops with its node", async () => {
+    const { world, root, run } = await open([waiting], {}, { Waits });
+    const node = root.find("waiting"), { calls } = node.script(Waits);
+    run(0.5);
+    expect([calls, world.steps, world.time]).toEqual([["again", "again", "once"], 30, expect.closeTo(0.5, 9)]);
+    node.remove();
+    run(1);
+    expect(calls).toHaveLength(3);
+  });
+
+  it("stands still while the room changes, and its timers go with the room", async () => {
+    const { world, root, run } = await open([waiting], { scenes: { other: {} } }, { Waits });
+    const { calls } = root.find("waiting").script(Waits);
+    run(0.1);
+    world.go("other");
+    run(0.2);
+    expect([world.room, calls, world.time]).toEqual(["start", [], expect.closeTo(0.1, 9)]);
+    run(2);
+    expect([world.room, calls]).toEqual(["other", []]);
+  });
+
+  it("gives a key that is pressed to the next step", async () => {
+    const keys = new Emitter<{ press: string }>(), heard: number[] = [];
+    const { world, run } = await open([], {}, {}, Object.assign(keys, { isDown: () => false }) as never);
+    world.keys.on("press", () => heard.push(world.steps));
+    run(0.05);
+    keys.emit("press", "use");
+    expect(heard).toEqual([]);
+    run(0.05);
+    expect(heard).toEqual([4]);
+  });
+
+  it("gives the same game for the same seed", async () => {
+    class Wanders extends Script { override update() { this.node.x += this.world.random.between(-1, 1); } }
+    const end = async (seed?: string) => {
+      const world = await World.open({ project: { sheets: {}, scenes: { start: { children: [{ kind: "Node", name: "a", scripts: { Wanders: {} } }] } } }, start: "start", scripts: { Wanders }, ...(seed !== undefined && { seed }) });
+      for (let i = 0; i < 100; i++) world.update(1 / 60);
+      return [world.root.find("a").x, world.random.seed] as const;
+    };
+    const [once, again, other, any] = await Promise.all([end("a"), end("a"), end("b"), end()]);
+    expect(once).toEqual(again);
+    expect(other[0]).not.toBe(once[0]);
+    expect((await end(String(any[1])))[0]).toBe(any[0]); // a game without a seed can be repeated too
   });
 });

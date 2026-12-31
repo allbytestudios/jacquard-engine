@@ -1,0 +1,48 @@
+# Time, chance, recordings, and scripts that play
+
+State on 2026-12-31: built and tested, in `packages/core` and `packages/world`.
+
+## 1. Time
+
+A game moves in steps of 1/60 second, whatever the screen does. `showGame` gives its clock as `loop`:
+
+| Use | For |
+|---|---|
+| `loop.pause()`, `resume()`, `stepOnce(count)` | Standing still, and going on step by step. The picture is still drawn |
+| `loop.speed = 0.5` | Slower or faster. There are fewer or more steps, and each stays as long as it is |
+| `background: true` | Goes on while the page can't be seen. Browsers wake such a page only now and then, so its steps come in bursts |
+| `loop.lost`, `onLost` | Time that wasn't played, because the computer was too slow or the page out of sight |
+
+This pause is for tools. A game's own pause, with a menu, is part of the game.
+
+In a script, `this.after(2, call)` and `this.every(0.5, call)` wait in the time of the game. They stop with their node, and while the room changes. Don't use `setTimeout`: it goes on during a pause.
+
+## 2. Chance
+
+`world.random` has `between`, `whole`, `chance`, `pick` and `shuffled`. The same seed gives the same game. `branch("loot")` gives one part of the game its own chance, so that a change elsewhere doesn't alter it. Don't use `Math.random` in a script: a recording can't repeat it.
+
+## 3. Recordings
+
+Every game records itself: `world.recording` is plain data with the seed, what the game remembered at the start, and what reached it in which step. `World.replay` plays it again without pictures, and `showGame` with `replay` shows it. After its last step the player can go on from there.
+
+- **Exact:** keys only change between two steps, also on a page.
+- **It notices when the game is another one.** Once a second it notes how the game looks: what is drawn, where the characters are, and where chance is. `differs` is the first of these steps that isn't the same. The project has changed since, or a script uses something from outside, such as `Math.random` or the clock of the computer.
+- **`world.prepare` is for tools and tests:** it sets properties, goes to a room, or makes the game remember something. It is marked as a change in the recording, so nobody takes it for something a player did. What a tool changes without it is missing in the recording.
+- A recording belongs to one browser engine. Sine and cosine can differ in the last digit in others. This hasn't been tried.
+- Taps and the mouse aren't recorded yet, because nodes don't react to them yet.
+
+## 4. Scripts that play
+
+```ts
+const play = await Play.start({ project, scripts, start: "room", seed: "test" });
+play.hold("right", { what: "at the chest", until: () => play.look().player!.x > 100 });
+play.press("use");
+play.check("the chest is open", play.look().sees.some(({ shows }) => shows.startsWith("chest-open")));
+```
+
+- It presses the same keys as a person, without a page, and as fast as the computer can.
+- `look()` says what a player could see. `inside()` also says what only the game knows, and is for finding mistakes.
+- It waits for something, with a limit in seconds of the game. `wait` with a time is there too.
+- When something isn't as expected, the error says the step, the room and the place, and has the recording, so that it can be watched.
+
+Not there yet: `walkTo`, actions with numbers and their moments (`LAYERS.md`, section 3), and running these from the editor.

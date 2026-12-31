@@ -1,14 +1,18 @@
-import { Emitter, type KeyInput } from "@jacquard-engine/core";
+import { Emitter, Random, Timers } from "@jacquard-engine/core";
 import { Core, Happened } from "@jacquard-engine/wasm";
-import { buildNode, buildScene } from "./build";
+import { buildNode, buildScene, changeNode } from "./build";
+import { Controls, type Keys } from "./controls";
 import { FileError, list, named, number, object, only, text, wholeNumber, yesNo, type AnimationFile, type ProjectFile, type SheetFile } from "./files";
 import { AnimatedSprite, Area, Camera, Character, Node, type AnyNode } from "./nodes";
 import type { AnyScript, Scripts } from "./script";
+import { lookOf, plain, type Change as FromOutside, type Plain, type Recording } from "./recording";
 import { Walk } from "./walk";
 
-export type Keys = Pick<KeyInput<string>, "isDown" | "on">;
+export type { Keys } from "./controls";
 /** How long the screen takes to go dark, and to come back, in seconds. */
 const FADE = 0.25;
+/** After this many steps, a recording notes how the game looks. */
+const MARK = 60;
 const noKeys: Keys = { isDown: () => false, on: () => () => {} };
 
 export interface WorldOptions {
@@ -19,24 +23,40 @@ export interface WorldOptions {
   keys?: Keys;
   /** The size of the screen, so that a camera knows how much it shows. */
   screen?: { width: number; height: number };
+  /** Decides all chance in the game: the same seed, steps and keys give the same game. Without it, every game is different. */
+  seed?: string | number;
+  /** What the game remembers from the start, such as from a saved game. Plain data. */
+  memory?: Readonly<Record<string, Plain>>;
 }
 
 interface Change { scene: string; at: string; who: Character | undefined }
 
-/** A game that is running: its nodes, their scripts, and what they need to know. It draws nothing itself. It says `room` when another room is there. */
-export class World extends Emitter<{ room: string }> {
+/** A game that is running: its nodes, their scripts, and what they need to know. It draws nothing itself. It says `room` when another room is there,
+ * and `differs` when a recording that is played again doesn't give the same game any more. */
+export class World extends Emitter<{ room: string; differs: number }> {
   private top!: AnyNode;
   private current: string;
   private next: Change | undefined;
   private dark = 0;
   /** How often the areas have looked who is in them. */
   round = 0;
-  private readonly screen: { width: number; height: number };
+  readonly screen: { width: number; height: number };
   /** What the game remembers from room to room, such as which chests are open. */
   readonly memory = new Map<string, unknown>();
   readonly project: ProjectFile;
   readonly scripts: Scripts;
-  /** Which keys are held down, and a `press` when one goes down. */
+  /** All chance in the game comes from here, so that a game can be repeated. `random.seed` says with which seed. */
+  readonly random: Random;
+  /** For the scripts: see `Script.after`. */
+  readonly timers = new Timers();
+  private count = 0;
+  private readonly controls: Controls;
+  private readonly begun: Pick<Recording, "start" | "seed" | "memory">;
+  private readonly marks: Recording["marks"] = [];
+  private seconds = 0;
+  private inStep = false;
+  private different: number | undefined;
+  /** Which keys are held down, and a `press` when one goes down. A press waits for the next step, so it always belongs to one. */
   readonly keys: Keys;
   /** The names of the sheets. Their place in this list is their number in the core. */
   readonly sheets: readonly string[];
@@ -46,14 +66,20 @@ export class World extends Emitter<{ room: string }> {
   private running: AnyScript[] = [];
   private starting: AnyScript[] = [];
 
-  private constructor(readonly core: Core, options: WorldOptions) {
+  private constructor(readonly core: Core, options: WorldOptions, private readonly replay?: Recording) {
     super();
     this.project = options.project;
     this.scripts = options.scripts ?? {};
     this.screen = options.screen ?? { width: 0, height: 0 };
-    const keys = options.keys ?? noKeys;
+    this.random = new Random(options.seed ?? crypto.randomUUID());
+    const memory = plain(options.memory ?? {});
+    this.begun = { start: options.start, seed: this.random.seed, memory: plain(memory) };
+    for (const [key, value] of Object.entries(memory)) this.memory.set(key, value);
+    this.controls = new Controls(options.keys ?? noKeys, replay?.entries);
+    const { controls } = this;
+    controls.begin(0);
     // Nobody can do anything while the screen goes dark.
-    this.keys = { isDown: (action) => !this.next && keys.isDown(action), on: (event, listener) => keys.on(event, (action) => { if (!this.next) listener(action); }) };
+    this.keys = { isDown: (action) => !this.next && controls.isDown(action), on: controls.on.bind(controls) };
     this.layerNames = list(this.project.layers ?? ["walls", "people"], "layers").map((name) => text(name, "layers"));
     if (this.layerNames.length > 32) throw new FileError("layers", "there can be at most 32");
     this.sheets = Object.keys(object(this.project.sheets, "sheets"));
@@ -64,16 +90,53 @@ export class World extends Emitter<{ room: string }> {
     this.startScripts();
     // Finds out who is where and what to draw, before any time has passed.
     this.finish(0);
+    controls.end();
+    this.afterStep();
   }
 
   static async open(options: WorldOptions): Promise<World> {
     return new World(await Core.open(), options);
   }
 
+  /**
+   * The same game as in the recording: each `update` does one of its steps, while `replaying` is true. After that the player goes on from there. `differs` says where
+   * it isn't the same any more, which means that the project has changed since, or that something in the game doesn't come from its steps, keys and seed.
+   */
+  static async replay(options: Pick<WorldOptions, "project" | "scripts" | "keys">, recording: Recording): Promise<World> {
+    const { start, seed, screen, memory } = recording;
+    return new World(await Core.open(), { ...options, start, seed, screen, memory }, plain(recording));
+  }
+
+  /** Whether it still follows a recording. */
+  get replaying(): boolean { return this.controls.replaying; }
+  /** The first step after which the game was noticed to be another one than in the recording. It is checked once a second and at the end. */
+  get differs(): number | undefined { return this.different; }
+
+  /** Everything since the start, to play it again exactly. Things that were changed from outside without `prepare` are missing in it. */
+  get recording(): Recording {
+    const { count, marks, controls: { entries } } = this;
+    const last = marks.at(-1)?.[0] !== count && !entries.some(([step]) => step > count);
+    return plain({ recording: 1, ...this.begun, screen: { width: this.screen.width, height: this.screen.height }, steps: count, entries, marks: last ? [...marks, [count, this.looks()]] : marks });
+  }
+
+  /** Whether the player can do something now. It is false while the room changes. */
+  get ready(): boolean { return !this.next; }
+
+  /** Sets something from outside, between two steps, such as a tool or a test does. Scripts change things themselves instead. */
+  prepare(change: FromOutside): void {
+    if (this.inStep) throw new Error("prepare is for tools and tests. A script can change the game directly");
+    if (this.replaying) throw new Error("this game follows a recording, so nothing can be changed yet");
+    this.carryOut(change);
+  }
+
   /** The first node of the room, with everything in it. */
   get root(): AnyNode { return this.top; }
   /** The name of the scene that the player is in. */
   get room(): string { return this.current; }
+  /** How many steps the game has done, also those while the screen was dark. */
+  get steps(): number { return this.count; }
+  /** How long the game has been going on, in seconds. It stands still while the room changes. */
+  get time(): number { return this.timers.time; }
   /** How dark the screen is while the room changes: from 0 to 1. */
   get fade(): number { return this.dark; }
   /** The character that the player walks with. */
@@ -101,8 +164,24 @@ export class World extends Emitter<{ room: string }> {
     }
   }
 
-  /** Moves the game on by `dt` seconds: the scripts, then animations and areas. */
+  /** Moves the game on by `dt` seconds: keys that were pressed, timers, the scripts, then animations and areas. */
   update(dt: number): void {
+    const { controls } = this;
+    this.count++;
+    this.inStep = true;
+    try {
+      const [length] = controls.take("seconds");
+      const seconds = controls.replaying ? (length ? (length[2] as number) : this.seconds) : dt;
+      if (seconds !== this.seconds) controls.write("seconds", (this.seconds = seconds));
+      this.advance(seconds, controls.begin(this.count));
+    } finally {
+      this.inStep = false;
+      controls.end();
+    }
+    this.afterStep();
+  }
+
+  private advance(dt: number, pressed: readonly string[]): void {
     if (this.next) {
       this.dark = Math.min(1, this.dark + dt / FADE);
       if (this.dark === 1) this.change(this.next);
@@ -111,6 +190,8 @@ export class World extends Emitter<{ room: string }> {
     this.dark = Math.max(0, this.dark - dt / FADE);
     this.core.begin(this.root.id);
     this.startScripts();
+    for (const action of pressed) if (!this.next) this.controls.emit("press", action);
+    this.timers.advance(dt);
     // A script may remove nodes that come later.
     for (const script of [...this.running]) if (!script.node.removed) script.update(dt);
     this.finish(dt);
@@ -157,6 +238,7 @@ export class World extends Emitter<{ room: string }> {
     const started = node.scripts.filter((script) => this.running.includes(script));
     this.running = this.running.filter((script) => !started.includes(script));
     this.starting = this.starting.filter((script) => !node.scripts.includes(script));
+    for (const script of node.scripts) this.timers.cancel(script);
     for (const script of started) {
       script.removed();
       script.clear();
@@ -177,6 +259,39 @@ export class World extends Emitter<{ room: string }> {
   /** For the nodes: a new one says that it is there. */
   remember(node: AnyNode): void {
     this.nodes.set(node.id, node);
+  }
+
+  private afterStep(): void {
+    const { count, replay, controls } = this;
+    if (count > 0 && count % MARK === 0) this.marks.push([count, this.looks()]);
+    if (!controls.replaying) return;
+    const mark = replay!.marks.find(([step]) => step === count);
+    if (mark && mark[1] !== this.looks() && this.different === undefined) {
+      this.different = count;
+      this.emit("differs", count);
+    }
+    for (const [, , change] of controls.take("change")) this.carryOut(change as FromOutside);
+    if (count >= replay!.steps) controls.replaying = false;
+  }
+
+  private looks(): number {
+    return lookOf(this.current, this.core, [...this.nodes.values()].filter((node) => node instanceof Character), this.random);
+  }
+
+  private carryOut(change: FromOutside): void {
+    if (change.do === "set") changeNode(this, this.root.find(change.node), change.values, change.node);
+    else if (change.do === "remember") this.memory.set(change.key, plain(change.value));
+    else {
+      if (this.next) throw new Error("the room is already changing");
+      const who = this.player;
+      this.go(change.room, { ...(change.at !== undefined && { at: change.at }), ...(who && { who }) });
+    }
+    this.controls.write("change", plain(change));
+  }
+
+  /** For looking inside: the name that the project has for a script. */
+  scriptName(script: AnyScript): string {
+    return Object.keys(this.scripts).find((name) => this.scripts[name] === script.constructor) ?? script.constructor.name;
   }
 
   private change({ scene, at, who }: Change): void {

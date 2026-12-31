@@ -18,6 +18,16 @@ export abstract class Script<On extends AnyNode = Node, Signals extends object =
     return [this.world.room, ...names].join("/");
   }
 
+  /** Calls once, after this many seconds of the game. It waits while the game is paused, and is cancelled with its node. Gives a function that cancels it. */
+  after(seconds: number, call: () => void): () => void {
+    return this.world.timers.after(seconds, call, this);
+  }
+
+  /** The same, again and again. */
+  every(seconds: number, call: () => void): () => void {
+    return this.world.timers.every(seconds, call, this);
+  }
+
   /** Once, when the whole scene is there. */
   ready(): void {}
   /** In every update. `dt` is how many seconds have passed. */

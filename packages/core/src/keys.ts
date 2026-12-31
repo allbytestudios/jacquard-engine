@@ -26,6 +26,9 @@ export class KeyInput<Action extends string> extends Emitter<{ press: Action }> 
     target.addEventListener("blur", this.release);
   }
 
+  /** Everything that has a key. */
+  get actions(): Action[] { return Object.keys(this.bindings) as Action[]; }
+
   isDown(action: Action): boolean {
     return this.bindings[action].some((code) => this.held.has(code));
   }
@@ -44,7 +47,7 @@ export class KeyInput<Action extends string> extends Emitter<{ press: Action }> 
   private readonly onDown = (event: Event): void => {
     const { code, repeat, ctrlKey, metaKey, altKey } = event as KeyboardEvent;
     if (ctrlKey || metaKey || altKey) return;
-    const actions = (Object.keys(this.bindings) as Action[]).filter((action) => this.bindings[action].includes(code));
+    const actions = this.actions.filter((action) => this.bindings[action].includes(code));
     if (actions.length === 0) return;
     // Otherwise the arrow keys also scroll the page.
     event.preventDefault();
