@@ -770,7 +770,7 @@ async function buildsAGame() {
   await table.getByText("took too long").waitFor();
 
   // It stays completed, and Book 2 is open.
-  await page.getByText("Chapter 2: Data is now open.").waitFor();
+  await page.getByText("Chapter 2: Strings and arrays is now open.").waitFor();
   await page.getByRole("button", { name: "Continue to Strings" }).click();
   await page.getByRole("heading", { name: "Strings", exact: true }).waitFor();
   assert.deepEqual(errors, []);
@@ -1022,13 +1022,13 @@ async function teachesFirstSteps() {
   await click(2, 0);
   for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Enter");
   for (const i of [2, 3, 4]) await cell(i).locator(".jq-out pre").first().waitFor();
-  assert.equal(await page.getByText("Next: Chapter 2: Data. Complete Rock, paper, scissors to continue.").count(), 1);
+  assert.equal(await page.getByText("Next: Chapter 2: Strings and arrays. Complete Rock, paper, scissors to continue.").count(), 1);
 
   // One book at a time: going to another one changes the list and closes the old tabs.
   await page.goto(`${SITE}/#unlock/E1`);
   await page.getByRole("button", { name: /mistakes-and-errors/ }).first().click();
   assert.equal(await page.locator(".jq-file-tab").count(), 2);
-  await page.getByRole("button", { name: "Chapter 2: Data" }).click();
+  await page.getByRole("button", { name: "Chapter 2: Strings and arrays" }).click();
   await page.getByRole("heading", { name: "Strings", exact: true }).waitFor();
   assert.equal(await page.locator(".jq-file-tab").count(), 1);
   await page.getByRole("button", { name: "Chapter 1: First steps" }).click();
@@ -1349,7 +1349,7 @@ async function teachesLists() {
   }
   await page.getByText("Arrays is complete!").waitFor();
   assert.match(await page.locator(".jq-file[aria-current]").innerText(), /\d\d%/);
-  assert.match(await page.locator(".jq-book").innerText(), /Chapter 2: Data\s*\d+%/);
+  assert.match(await page.locator(".jq-book").innerText(), /Chapter 2: Strings and arrays\s*\d+%/);
   assert.equal((await page.locator(".jq-crumbs").innerText()).trim(), "Games / Chapter 2");
   assert.deepEqual(await page.locator(".jq-folder span").allInnerTexts(), ["Lessons", "Guess the word"]);
   await page.getByRole("button", { name: /^Lessons/ }).click();
