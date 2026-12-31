@@ -27,10 +27,8 @@ Every topic is vetted twice:
 - **An example shows only its own concept.** No example or game needs to cover everything.
 - **Simple games may be added** when a topic suits one. Tic-tac-toe can grow too.
 - **No extra accounts.** Everything, version control included, works inside the studio.
-- **Lessons are optional; milestones open the next part** (changed 2026-12-29). Lessons, examples, exercises and final tests can
-  be done in any order or skipped: "cleared" and "completed" only show what was covered. Completing the milestone after a
-  group opens the groups that follow. This is for now, and easy to switch off (`lessons/unlock.ts` in the studio). A
-  milestone locks what follows even before its game exists. What is locked still shows its title and what opens it.
+- **Everything is optional, and nothing is ever locked** (changed 2026-12-31). Lessons, examples, exercises, final tests and milestones can
+  be done in any order or skipped: "cleared" and "completed" only show what was covered.
 - **No AI** in the lessons, and not as a topic in 101 and 201. Later, 203 covers reviewing code written by AI, and 407 building with language models (2026-12-31).
 - **Key reference:** MIT's [Software Construction](https://web.mit.edu/6.102/www/sp25/) course. We check our topics against
   its readings (section 3.5), and adapt or rewrite them as shorter, simpler lessons.

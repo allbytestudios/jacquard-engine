@@ -21,7 +21,7 @@ export interface Chapter {
 export interface Milestone extends Topic {
   /** The number of its chapter. */
   chapter: string;
-  /** It can be played: filled in by `index.ts`, from the games that are written and released. It locks what follows either way. */
+  /** It can be played: filled in by `index.ts`, from the games that are written and released. */
   ready?: true;
 }
 

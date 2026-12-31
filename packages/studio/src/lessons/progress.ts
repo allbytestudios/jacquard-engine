@@ -1,6 +1,4 @@
 import { course, lessons, projects, topicsOf, type Lesson, type Milestone, type Task, type Topic } from "@jacquard-engine/lessons";
-import { isPreviewing } from "./preview";
-import { lockedBy } from "./unlock";
 
 export type TopicStatus = "not started" | "in progress" | "completed";
 export type StepName = "explain" | "examples" | "use" | "test";
@@ -31,7 +29,7 @@ export const changeId = ({ id }: Pick<Task, "id">) => `${id}-change`;
 /** A lesson or a milestone, as far as saving is concerned. */
 type Saved = Pick<Lesson, "id">;
 
-/** What a learner has done, and what to suggest next. Only milestones lock anything. */
+/** What a learner has done, and what to suggest next. Nothing is ever locked. */
 export class LessonProgress {
   private constructor(private readonly store: ProgressStore, private readonly topics: Record<string, TopicRecord>) {}
 
@@ -136,19 +134,18 @@ export class LessonProgress {
    * completed. Only topics with a lesson, so undefined when there is nothing left to do yet.
    */
   suggested(bookId?: string): Topic | undefined {
-    const books = course.filter(({ id }) => (bookId === undefined || id === bookId) && this.isUnlocked(id));
+    const books = course.filter(({ id }) => bookId === undefined || id === bookId);
     const open = books.flatMap(topicsOf).filter(({ id }) => lessons[id] && this.status(id) !== "completed");
     return open.find(({ id }) => this.status(id) === "in progress") ?? open[0];
   }
 
-  /** The milestone that opens this book, while it is still locked. In a preview nothing is locked. */
-  lockedBy(bookId: string): Milestone | undefined {
-    if (isPreviewing()) return undefined;
-    return lockedBy(course, bookId, (id) => this.isMilestoneDone(id));
+  /** Nothing locks a book anymore. These two are only here until the website no longer asks. */
+  lockedBy(_bookId: string): Milestone | undefined {
+    return undefined;
   }
 
-  isUnlocked(bookId: string): boolean {
-    return this.lockedBy(bookId) === undefined;
+  isUnlocked(_bookId: string): boolean {
+    return true;
   }
 
   isMilestoneDone(id: string): boolean {
@@ -160,7 +157,7 @@ export class LessonProgress {
     this.change(`milestone:${id}`, (topic) => (topic.tasks.done = true));
   }
 
-  /** Takes that back, so that what follows is locked again. For trying things out. */
+  /** Takes that back. For trying things out. */
   forgetMilestone(id: string): void {
     this.change(`milestone:${id}`, (topic) => (topic.tasks = {}));
   }

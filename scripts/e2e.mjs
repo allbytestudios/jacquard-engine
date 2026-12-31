@@ -744,7 +744,6 @@ async function buildsAGame() {
   await page.getByText("Saved in this browser").waitFor();
   await page.reload();
   await step("Step 4").getByText("// mine").waitFor();
-  await page.getByText("Complete Rock, paper, scissors to continue.").first().waitFor();
   assert.equal(await page.locator(".jq-table").count(), 0);
   await write(step("Step 4"), put('for (let i = 0; i < playerPoints; i++) {\n  playerStars = playerStars + "*";\n}\nfor (let i = 0; i < computerPoints; i++) {\n  computerStars = computerStars + "*";\n}'));
   await step("Step 4").getByText("Right.").waitFor();
@@ -770,7 +769,7 @@ async function buildsAGame() {
   await table.getByText("took too long").waitFor();
 
   // It stays completed, and Book 2 is open.
-  await page.getByText("Chapter 2: Strings and arrays is now open.").waitFor();
+  await page.getByText("Next is Chapter 2: Strings and arrays.").waitFor();
   await page.getByRole("button", { name: "Continue to Strings" }).click();
   await page.getByRole("heading", { name: "Strings", exact: true }).waitFor();
   assert.deepEqual(errors, []);
@@ -781,7 +780,7 @@ async function buildsAGame() {
 async function buildsGuessTheWord() {
   const { page, errors, shot } = await open();
   await page.setViewportSize({ width: 1280, height: 1600 });
-  await page.goto(`${SITE}/#unlock/guess-the-word`);
+  await page.goto(`${SITE}/#lesson/guess-the-word`);
   const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
   const write = async (part, edit) => {
     await part.locator(".cm-content").last().click(); // brings all of it into view, which is what gets drawn
@@ -843,7 +842,7 @@ async function buildsGuessTheWord() {
   if (says.endsWith("You won!")) assert.match(word, /^[a-z]+$/);
   else assert.match(says, /You lost/);
 
-  await page.getByText("Chapter 3: Types and functions is now open.").first().waitFor();
+  await page.getByText("Next is Chapter 3: Types and functions.").first().waitFor();
   await page.setViewportSize({ width: 375, height: 700 });
   await table.scrollIntoViewIfNeeded();
   await shot("word-phone");
@@ -863,7 +862,7 @@ async function buildsGuessTheNumber() {
     await page.keyboard.press("Control+Enter");
   };
 
-  await page.goto(`${SITE}/#unlock/F5`);
+  await page.goto(`${SITE}/#lesson/F5`);
   const task = page.locator(".jq-cell-code").filter({ has: page.locator('[aria-label="Your code for The missing test case"]') });
   const isFree = "function isFree(total: number): boolean {\n  return total >= 50;\n}\nconst below = isFree(20) === false;\nconst above = isFree(80) === true;\n";
   await write(task, `${isFree}const allPass = below && above;`);
@@ -875,7 +874,7 @@ async function buildsGuessTheNumber() {
   await task.getByText("Right.").waitFor();
 
   await page.goto("about:blank");
-  await page.goto(`${SITE}/#unlock/guess-the-number`);
+  await page.goto(`${SITE}/#lesson/guess-the-number`);
   const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
   const pass = async (title, code) => {
     await write(step(title), code);
@@ -945,7 +944,7 @@ const result = gameResult(answer, left);`);
   assert.match(said, /You (lost|won)/);
   if (said.includes("lost")) assert.equal(await table.locator(".jq-table-guesses li").count(), 7);
 
-  await page.getByText("Chapter 4: Interfaces and objects is now open.").first().waitFor();
+  await page.getByText("Next is Chapter 4: Interfaces and objects.").first().waitFor();
   await page.setViewportSize({ width: 375, height: 700 });
   await table.scrollIntoViewIfNeeded();
   await shot("number-phone");
@@ -978,7 +977,7 @@ async function knowsAMac() {
 
   // Cmd+click follows a name. Ctrl+click is a Mac's right-click, so it doesn't.
   await page.goto("about:blank");
-  await page.goto(`${SITE}/#unlock/D2`);
+  await page.goto(`${SITE}/#lesson/D2`);
   const name = cell(0).locator(".cm-line").first().getByText("scores");
   const uses = page.getByRole("dialog", { name: "Where scores is used" });
   await name.click({ modifiers: ["Control"] });
@@ -1022,10 +1021,10 @@ async function teachesFirstSteps() {
   await click(2, 0);
   for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Enter");
   for (const i of [2, 3, 4]) await cell(i).locator(".jq-out pre").first().waitFor();
-  assert.equal(await page.getByText("Next: Chapter 2: Strings and arrays. Complete Rock, paper, scissors to continue.").count(), 1);
+  assert.equal(await page.getByText("to continue.").count(), 0); // nothing is locked
 
   // One book at a time: going to another one changes the list and closes the old tabs.
-  await page.goto(`${SITE}/#unlock/E1`);
+  await page.goto(`${SITE}/#lesson/E1`);
   await page.getByRole("button", { name: /mistakes-and-errors/ }).first().click();
   assert.equal(await page.locator(".jq-file-tab").count(), 2);
   await page.getByRole("button", { name: "Chapter 2: Strings and arrays" }).click();
@@ -1090,14 +1089,14 @@ async function checksTypes() {
   };
   const run = () => page.keyboard.press("Control+Enter");
 
-  await page.goto(`${SITE}/#unlock/D2`);
+  await page.goto(`${SITE}/#lesson/D2`);
   await program(0).locator(".cm-line").first().click();
   await run();
   await program(0).locator(".jq-out pre").first().waitFor();
   assert.deepEqual(downloads, [], "other lessons don't download it");
 
   await page.goto("about:blank");
-  await page.goto(`${SITE}/#unlock/T1`);
+  await page.goto(`${SITE}/#lesson/T1`);
   await red(program(2)).waitFor();
   assert.equal(downloads.length, 1);
   await red(program(2)).hover();
@@ -1146,7 +1145,7 @@ async function checksTypes() {
   // Without a connection, it says so and doesn't pass. Later it works again.
   await page.goto("about:blank");
   await page.route(/\/types-[^/]*\.js$/, (route) => route.abort());
-  await page.goto(`${SITE}/#unlock/T1`);
+  await page.goto(`${SITE}/#lesson/T1`);
   const list = cell("Your code for An empty array");
   await write(list, "const temperatures: number[] = [];\ntemperatures.push(21);\ntemperatures.push(19);");
   await run();
@@ -1162,14 +1161,10 @@ async function checksTypes() {
 /** Goes through the lists lesson as a learner might, in the notebook. */
 async function teachesLists() {
   const { page, errors, shot } = await open();
-  // Locked until the first game is completed. It still shows its title, and what opens it.
+  // Open from the start, without completing anything before it.
   await page.goto(`${SITE}/#lesson/D2`);
   await page.getByRole("heading", { name: "Arrays", exact: true }).waitFor();
-  assert.equal(await page.getByText("Complete Rock, paper, scissors to continue.").count(), 3); // in the page, above the files, and at the next book
-  assert.equal(await page.locator(".jq-cell-code").count(), 0);
-  assert.ok(await page.locator(".jq-file", { hasText: /1\.2\.2\s*arrays\.ts/ }).isDisabled());
-  await shot("locked");
-  await page.goto(`${SITE}/#unlock/D2`);
+  assert.ok(await page.locator(".jq-file", { hasText: /1\.2\.2\s*arrays\.ts/ }).isEnabled());
   const task = (title) => page.locator("section", { has: page.locator("h3", { hasText: new RegExp(`^${title.replace("?", "\\?")}(\\s*Cleared)?$`) }) }).last();
   const says = (box, text) => box.getByText(text).first().waitFor();
   const tool = (name) => page.getByRole("toolbar").getByRole("button", { name, exact: true }).click();

@@ -95,7 +95,7 @@ A lesson with `typed: true` is checked for type errors, while typing and on ever
 
 - For every topic, `progress.status(id)` is `"not started"`, `"in progress"` or `"completed"`.
 - `progress.isDone(lesson, step)` says it for `"explain"`, `"examples"`, `"use"` and `"test"`.
-- `progress.forgetMilestone(id)` takes a completed milestone back, for the draft's "unlock everything" button. Not for the public site.
+- `progress.forgetMilestone(id)` takes a completed milestone back. Only for trying things out.
 - `progress.percent(topicId)` and `progress.bookPercent(bookId)` say how much is covered, from 0 to 100. They don't decide
   what is completed: only the final test does.
 - `progress.suggested()` is the one topic to put forward, and `progress.suggested(bookId)` the one within a chapter.
@@ -110,9 +110,8 @@ A lesson with `typed: true` is checked for type errors, while typing and on ever
   `mountNotebook(parent, "rock-paper-scissors", ...)`. `guess-the-word` is the second one. `progress.status(id)` and `progress.percent(id)` work for it too (its steps that work).
   The notebook completes it by itself when all its steps work. Its program is one turn that starts from plain values: the game fills them in and runs it again for each turn.
   The released Rock, paper, scissors still calls the game's functions. Its new version is in `projectRevisions`, and shows in the preview.
-- A book opens when the milestones before it are completed: `progress.isUnlocked(bookId)`. `progress.lockedBy(bookId)` is the
-  milestone to name on a locked card, which still shows its title. A milestone locks what follows even
-  before its game can be played (`ready`). `progress.percentOf(topics)` is for one chapter's card. `progress.isMilestoneDone(id)` is for a milestone's own card.
+- **Nothing is ever locked** (changed 2026-12-31). `progress.isUnlocked` and `progress.lockedBy` always say so, and go once the website no longer uses them.
+  `progress.percentOf(topics)` is for one chapter's card. `progress.isMilestoneDone(id)` is for a milestone's own card.
 
 Agreed with the owner: lessons are optional and open in any order, and there are no points, badges, streaks, grades or rewards. The page says
 plainly what is completed, what is not, and what to do next.

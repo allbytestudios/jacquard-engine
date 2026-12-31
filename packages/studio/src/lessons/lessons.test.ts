@@ -10,7 +10,6 @@ import { openPreview } from "./preview";
 import { parseProgramResult, prepare, type ProgramResult } from "./program";
 import { explainIds, LessonProgress, type TopicRecord } from "./progress";
 import { neededPrograms } from "./share";
-import { lockedBy } from "./unlock";
 import { vary } from "./vary";
 
 /** What a visitor sees, before the drafts are added for the other tests. */
@@ -441,7 +440,7 @@ describe("progress", () => {
     runExplained(progress);
     expect([progress.status("D2"), progress.isDone(lesson, "explain"), progress.isDone(lesson, "use")]).toEqual(["in progress", true, false]);
     lesson.test.forEach((versions, i) => progress.record(lesson, versions[i % 2]!, true));
-    expect([progress.status("D2"), progress.isDone(lesson, "use"), progress.suggested("2")]).toEqual(["completed", false, undefined]);
+    expect([progress.status("D2"), progress.isDone(lesson, "use"), progress.suggested("2")?.id]).toEqual(["completed", false, "D1"]);
     expect((await LessonProgress.open(memory(store.topics))).status("D2")).toBe("completed");
   });
 
@@ -474,7 +473,7 @@ describe("progress", () => {
   it("knows the next step, in the course, a group and a lesson", async () => {
     const progress = await LessonProgress.open(memory());
     progress.completeMilestone("rock-paper-scissors");
-    expect([progress.suggested("2")?.id, progress.suggested("3"), progress.nextStep(lesson)]).toEqual(["D1", undefined, "explain"]);
+    expect([progress.suggested("2")?.id, progress.suggested("3")?.id, progress.nextStep(lesson)]).toEqual(["D1", "T1", "explain"]);
     runExplained(progress);
     for (const item of lesson.examples) progress.record(lesson, item, true);
     expect([progress.nextStep(lesson), progress.isCleared(lesson, lesson.examples[0]!)]).toEqual(["examples", false]);
@@ -529,25 +528,9 @@ describe("unreleased lessons", () => {
     expect([visit("", saved), visit("?preview=on", saved), visit("", saved), visit("?preview=off", saved), visit("", saved)]).toEqual([false, true, true, false, false]);
   });
 
-  it("opens every book in a preview, without completing anything", async () => {
-    const progress = await LessonProgress.open({ load: () => ({}), save() {} });
-    expect(progress.isUnlocked("3")).toBe(false);
-    visit("?preview=on", {});
-    expect([progress.isUnlocked("3"), progress.isMilestoneDone("rock-paper-scissors")]).toEqual([true, false]);
-  });
 });
 
-describe("opening the next book", () => {
-  const milestone = (id: string, ready?: true) => ({ id, title: id, number: "", chapter: "", ...(ready && { ready }) });
-  const books = [{ id: "a", milestone: milestone("game", true) }, { id: "b", milestone: milestone("later") }, { id: "c", milestone: milestone("last") }];
-  const locks = (...done: string[]) => books.map(({ id }) => lockedBy(books, id, (item) => done.includes(item))?.id);
-
-  it("needs every milestone before it, also one that can't be played yet", () => {
-    expect(locks()).toEqual([undefined, "game", "game"]);
-    expect(locks("game")).toEqual([undefined, undefined, "later"]);
-    expect(locks("game", "later")).toEqual([undefined, undefined, undefined]);
-  });
-
+describe("the course", () => {
   it("is one book with six chapters in a preview, while visitors keep the four books and the old names", () => {
     expect(course).toEqual(programming101.chapters);
     expect(course.map(({ label, title, milestone }) => `${label} ${title}: ${milestone.id}`)).toEqual([
@@ -561,14 +544,11 @@ describe("opening the next book", () => {
     expect([visitors.course.length, visitors.course[1]!.chapters[0]!.topics[1]!.title, ...Object.values(visitors.steps)]).toEqual([4, "Lists", "Explain", "Examples", "Use it", "Final test"]);
   });
 
-  it("locks everything after the first game at the start", async () => {
+  it("never locks anything, and suggests lessons in every book from the start", async () => {
     const progress = await LessonProgress.open({ load: () => ({}), save() {} });
-    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, ...Array(5).fill("rock-paper-scissors")]);
-    expect(progress.suggested("2")).toBeUndefined();
-    progress.completeMilestone("rock-paper-scissors");
-    expect(course.map(({ id }) => progress.lockedBy(id)?.id)).toEqual([undefined, undefined, ...Array(4).fill("guess-the-word")]);
-    progress.forgetMilestone("rock-paper-scissors");
-    expect(progress.isUnlocked("2")).toBe(false);
+    expect(course.map(({ id }) => progress.lockedBy(id))).toEqual(course.map(() => undefined));
+    expect(progress.suggested()?.id).toBe("E1");
+    expect(progress.suggested("2")).toBeDefined();
   });
 
   it("numbers books, chapters and lessons like versions, and the milestone last", () => {

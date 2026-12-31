@@ -1,6 +1,6 @@
 import { course, lessons, projects, stepNames, topicsOf, type Book, type Lesson, type Project, type Topic } from "@jacquard-engine/lessons";
 import {
-  BookOpen, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, CircleQuestionMark, FileCode, Folder, FolderOpen, Gamepad2, Lightbulb, Lock, PanelLeft, Play, RotateCcw, Save, Square, X,
+  BookOpen, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, CircleQuestionMark, FileCode, Folder, FolderOpen, Gamepad2, Lightbulb, PanelLeft, Play, RotateCcw, Save, Square, X,
 } from "lucide";
 import { button, clearedSign, element, icon } from "@jacquard-engine/studio/src/parts";
 import { addBlocks, addStep, addTask, addText, type Cell, type CellHost } from "./cells";
@@ -196,17 +196,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
   const autoFoldLabel = element("label", "jq-auto-fold", autoFold, "Auto-hide cleared");
   autoFoldLabel.title = "Fold cleared sections when you move on to the next one";
 
-  /** A lesson that isn't open yet shows what it is about, and what opens it. */
-  function createLockedPage(lesson: Material, milestone: string): Page {
-    const node = element("div", "jq-scroller", element("div", "jq-page",
-      element("h1", "", lesson.title), element("p", "", lesson.goal),
-      element("p", "", icon(Lock), ` Complete ${milestone} to continue.`)));
-    return { lesson, node, cells: new Map(), update() {}, foldBefore() {}, foldAll() {}, goTo() {}, destroy: () => node.remove() };
-  }
-
   function createPage(lesson: Material): Page {
-    const milestone = progress.lockedBy(bookOf(lesson.id).id);
-    if (milestone) return createLockedPage(lesson, milestone.title);
     const cells: Page["cells"] = new Map();
     let runs = 0;
     const content = element("div", "jq-page");
@@ -256,9 +246,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
       finish.replaceChildren(clearedSign(), element("strong", "", ` ${lesson.title} is complete! `));
       if (!next) return;
       const isNewBook = bookOf(next.id) !== book;
-      if (isNewBook) finish.append(`${nextBook!.label}: ${nextBook!.title} is now open. `);
-      const milestone = progress.lockedBy(bookOf(next.id).id);
-      if (milestone) return finish.append(`Next up is ${next.title}. Complete ${milestone.title} to continue.`);
+      if (isNewBook) finish.append(`Next is ${nextBook!.label}: ${nextBook!.title}. `);
       if (!materialOf(next.id)) return finish.append(`Next up is ${next.title}, which we haven't written yet.`);
       if (openTab && !isNewBook) addPage(next.id);
       const go = element("button", "jq-link", `Continue to ${next.title}`);
@@ -513,7 +501,6 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
 
   /** The chapters of a book as folders. The last one is the milestone. */
   function showFiles(book: Book): void {
-    const lock = progress.lockedBy(book.id);
     const { milestone } = book;
     const done = progress.isMilestoneDone(milestone.id);
 
@@ -542,22 +529,21 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
     const milestoneFile = () => {
       const { id, number, title, ready } = milestone;
       const item = element("button", "jq-file", icon(Gamepad2), element("b", "", number), element("span", "", fileName(milestone)),
-        ...(done ? [icon(CircleCheck, "completed")] : []), element("small", "", !ready ? "soon" : lock ? "" : `${progress.percent(id)}%`));
+        ...(done ? [icon(CircleCheck, "completed")] : []), element("small", "", !ready ? "soon" : `${progress.percent(id)}%`));
       if (id === current.lesson.id) item.setAttribute("aria-current", "page");
       item.addEventListener("click", () => open(id));
-      return file(item, `The milestone: ${title}`, !ready || lock !== undefined);
+      return file(item, `The milestone: ${title}`, !ready);
     };
 
     files.replaceChildren(
-      ...(lock ? [element("li", "jq-lock-note", icon(Lock), ` Complete ${lock.title} to continue.`)] : []),
       ...book.chapters.map(({ number, title, topics }) => folder(number, title, `${progress.percentOf(topics)}%`, topics.map((topic) => {
         const ready = lessons[topic.id] !== undefined;
         const state = progress.status(topic.id);
         const item = element("button", "jq-file", icon(FileCode), element("b", "", topic.number), element("span", "", fileName(topic)),
-          ...(state === "completed" ? [icon(CircleCheck, state)] : []), element("small", "", !ready ? "soon" : lock ? "" : `${progress.percent(topic.id)}%`));
+          ...(state === "completed" ? [icon(CircleCheck, state)] : []), element("small", "", !ready ? "soon" : `${progress.percent(topic.id)}%`));
         if (topic.id === current.lesson.id) item.setAttribute("aria-current", "page");
         item.addEventListener("click", () => open(topic.id));
-        return file(item, ready ? `${topic.title}: ${state}` : `${topic.title}: coming soon`, !ready || lock !== undefined);
+        return file(item, ready ? `${topic.title}: ${state}` : `${topic.title}: coming soon`, !ready);
       }))),
       folder(milestone.chapter, milestone.title, "milestone", [
         milestoneFile(),
@@ -571,9 +557,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
     return ([["Next", course[at + 1]], ["Previous", course[at - 1]]] as const).flatMap(([way, other]) => {
       if (!other) return [];
       const name = `${other.label}: ${other.title}`;
-      const lock = progress.lockedBy(other.id);
       const first = progress.suggested(other.id) ?? topicsOf(other).find(({ id }) => lessons[id]);
-      if (lock) return [element("p", "", icon(Lock), ` ${way}: ${name}. Complete ${lock.title} to continue.`)];
       if (!first) return [element("p", "", `${way}: ${name}, which we haven't written yet.`)];
       const go = element("button", "jq-link", name);
       go.type = "button";

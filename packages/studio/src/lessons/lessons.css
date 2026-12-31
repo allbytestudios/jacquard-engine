@@ -31,7 +31,6 @@
 .jq-files li { margin: 0; }
 .jq-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 12px 4px 28px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .jq-file span { flex: 1; overflow-wrap: anywhere; }
-.jq-files .jq-lock-note { margin: 2px 12px 8px; color: #e5c07b; font-size: 13px; }
 .jq-file b { min-width: 34px; color: #a3abb9; font-weight: 400; font-variant-numeric: tabular-nums; }
 .jq-file:disabled { opacity: 0.55; cursor: default; }
 .jq-milestone { color: #e5c07b; }
