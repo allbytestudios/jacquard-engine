@@ -48,6 +48,9 @@ export enum Flag {
 /** One row for each picture to draw, in drawing order. */
 export enum Draw { sheet, cell, x, y, scaleX, scaleY, size }
 
+/** How looking for a way went. `stuck`: the character already stands in something. `occupied`: it can't stand at the goal. `closed`: nothing leads there. `large`: too much to look at. */
+export enum Found { way, stuck, occupied, closed, large }
+
 /** What happened in an update. `enter` and `leave` have an area and a character or another area, `end` has a sprite. */
 export enum Happened { enter, leave, end }
 export enum Event { what, node, other, size }

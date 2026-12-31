@@ -60,7 +60,7 @@ export function shapeFields(shared: Shared, scene: string, { chosen, choose, onl
     if (namesBeside(shared.project, scene, index).includes(to)) return shared.say(`Something in ${scene} is already called ${to}.`);
     shared.edit((before) => renameArea(before, scene, index, to));
   });
-  const form = selectField<FormKind>("Form", [["box", "Rectangle"], ["circle", "Circle"], ["outline", "Outline"]], (kind) => {
+  const form = selectField<FormKind>("Form", [["box", "Rectangle"], ["circle", "Circle"], ["capsule", "Capsule"], ["outline", "Outline"]], (kind) => {
     change((old) => convert(old, kind), "kind");
     shared.endGroup();
   });
@@ -85,7 +85,7 @@ export function shapeFields(shared: Shared, scene: string, { chosen, choose, onl
     if (what !== "feet") purpose.set(what);
     form.set(now.kind);
     place.hidden = now.kind === "outline";
-    size.hidden = now.kind !== "box";
+    size.hidden = !("width" in now);
     radius.element.hidden = now.kind !== "circle";
     note.hidden = now.kind !== "outline";
     if (now.kind === "outline") note.textContent = `${now.corners.length} corners. Drag a small circle on a line to add one. Click a corner and press Delete to remove it.`;
@@ -93,7 +93,7 @@ export function shapeFields(shared: Shared, scene: string, { chosen, choose, onl
       x.set(now.x);
       y.set(now.y);
     }
-    if (now.kind === "box") {
+    if ("width" in now) {
       width.set(now.width);
       height.set(now.height);
     } else if (now.kind === "circle") radius.set(now.radius);

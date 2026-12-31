@@ -169,6 +169,11 @@ export class World extends Emitter<{ room: string }> {
     for (const area of this.nodes.values()) if (area instanceof Area) this.left(area, node);
   }
 
+  /** For an area that is about to be removed: everyone in it leaves. */
+  empty(area: Area): void {
+    for (const who of [...area.visitors, ...area.areas]) this.left(area, who);
+  }
+
   /** For the nodes: a new one says that it is there. */
   remember(node: AnyNode): void {
     this.nodes.set(node.id, node);
@@ -229,8 +234,12 @@ export class World extends Emitter<{ room: string }> {
     for (const { what, node } of events) if (what === Happened.end && node instanceof AnimatedSprite && !node.removed) node.emit("end", node.animation);
     for (const { what, node, other } of events) if (what === Happened.leave && node instanceof Area && canVisit(other)) this.left(node, other);
     for (const { what, node, other } of events) {
-      // A listener may have switched the area off, or removed one of them.
-      if (what !== Happened.enter || !(node instanceof Area) || !canVisit(other) || node.removed || other.removed || !node.active) continue;
+      // A listener may have removed one of them, or switched the area off. If it is switched on again, it still has to say who is there.
+      if (what !== Happened.enter || !(node instanceof Area) || !canVisit(other) || node.removed || other.removed) continue;
+      if (!node.active) {
+        this.core.takeBack(node.id, other.id);
+        continue;
+      }
       if (node.since === round || other.since === round) node.fromStart.add(other);
       if (other instanceof Area) {
         (node.areas as Set<Area>).add(other);

@@ -20,31 +20,33 @@ A 2D engine for games that are **made and played in the browser**. The core is W
 | `DESIGN.md` | How the engine and the editor work, what was measured, and what is built |
 | `CHOICES.md` | How to decide between ways to do something, game UI, and where to start for each topic |
 | `AI.md` | What AI needs: commands, a game that can be read and played, handing over by scene |
+| `LAYERS.md` | **Engine, game, game interface, Autoplay:** how they stay apart, how input is confirmed, and how to tell which one is at fault. Read it before anything that reads or drives a game |
 | `TRIGGERS.md` | Areas and events: the rules, all types of triggers, and what is missing |
 | `specs/` | What Godot and Estella do: 3,702 specs with sources. Look things up by number; don't read it from start to end |
 
 Code: `packages/wasm` (core), `packages/world` (nodes, scripts, scenes, rooms), `packages/render` (PixiJS), `packages/core` (keys, events, loop), `packages/audio`, `packages/assets`, `packages/editor`,
 and the example at `#room` and `#editor` in `apps/playground`.
 
-## State on 2026-12-30
+## State on 2026-12-31
 
 | Part | State |
 |---|---|
 | Nodes, scenes from files, collision, areas, animation, drawing order | Built |
 | Editor: sheets, animations, objects with shapes, rooms | Built |
 | Large rooms, camera that follows, changing rooms, doors as a starter script | Built |
-| Areas that notice other areas, capsules, `Walk.locked`, `Emitter.once`, leaves before enters | **Started.** The code is there and older tests pass, but the new behaviour has no tests yet. See `TRIGGERS.md` |
-| Everything else | Not built. The owner asked for the catalogue first, and **decides when building goes on** |
+| Areas that notice other areas, capsules, `Walk.locked`, `Emitter.once`, leaves before enters | Built and tested, capsules in the editor included |
+| Finding a way (`Character.findWay`) | Built and tested. Slow in very large rooms, see below |
+| Everything else | Not built. The owner said yes to the triggers and finding a way (2026-12-31), and decides about the rest |
 
 ## Proposed order of work
 
 The owner hasn't approved this order yet.
 
-1. **Finish the triggers** (`TRIGGERS.md`): tests for what was started, then what is missing.
+1. **Finish the triggers** (`TRIGGERS.md`): what was started is done and tested. Next is what is missing.
 2. **Fix the known problems** below.
 3. **Commands and one file for each scene** (`AI.md`, sections 2 and 7). The editor, AI and tests then use the same ones.
-4. **A game that can be read and played by a program**, with chance from a seed and without pictures.
-5. **The connection over MCP.**
+4. **A game that can be read and played by a program** (`LAYERS.md`), with chance from a seed and without pictures.
+5. **The connection over MCP,** then a first Autoplay.
 6. **Own scripts in the editor,** then backdrops, pictures loaded for each room, sound and rotation as nodes.
 7. **Measure game UI drawn both ways** (`CHOICES.md`) before building it.
 8. **Drawing from the core in batches, in a worker,** in place of PixiJS on the page. It was much faster in a test (`DESIGN.md`, section 1).
@@ -56,17 +58,21 @@ The owner hasn't approved this order yet.
 - **An error in one script or listener stops the rest of the update** (SIG-030).
 - `stopMusic` without a fade may click, and music is decoded as a whole (about 69 MB for 3 minutes). Read in the code, not measured.
 - Pictures of all rooms are loaded at the start.
+- **Finding a way takes long in very large rooms.** Measured on 2026-12-31 in Node on the owner's computer, feet with a radius of 7.5: 0.3 ms in a room of 500 by 500, 25 ms across one of 2000 by 2000 with 150 solids, and 78 ms there when nothing leads to the goal.
+  With 3600 by 3600 and 500 solids it is 63 and 232 ms. Good enough for one character now and then, not for many enemies. Ideas: keep the grid until a solid changes, and spread the work over updates (NAV-116).
 - Fast movers can pass through a thin area without being noticed. Godot has the same limit.
 - Two tabs with the same project: the last one to change something wins.
 
 ## Working next to the Academy
 
-The Academy has the focus. Both live in this repo, and lessons, studio and engine are separate packages.
+There is one engine, and the lessons run on it. The owner divided the work on 2026-12-31:
 
-| Belongs to the engine | Belongs to the Academy | Shared: tell each other first |
-|---|---|---|
-| `wasm`, `world`, `editor`, `docs/engine/`, the playground's `room` and `editor` pages | `lessons`, `studio`, `games`, `docs/CURRICULUM.md`, `docs/LESSONS.md` | `core`, `render`, `audio`, `assets`, `scripts/`, `CLAUDE.md`, `package.json` |
+| The engine's side | The curriculum's side |
+|---|---|
+| All packages of the engine, the editor, and the studio with its lesson notebook, `docs/engine/`, the playground | `lessons`, `docs/CURRICULUM.md`, `docs/LESSONS.md`, `docs/TOPICS.md` |
 
+- When a lesson needs something new from the engine or the studio, the curriculum's side asks for it. Small changes in `packages/studio/src/lessons` it may make itself, and says so.
+- A change here must keep the lessons working: their tests and browser checks have to pass.
 - Tic-tac-toe and the studio use `core`, `render`, `audio` and `assets`. A change there must keep their tests and browser checks passing.
 - The website pins one commit of this repo, so nothing goes live by itself.
 - A site needs `'wasm-unsafe-eval'` (scripts) and `data:` (pictures) in its security policy before it can show a core game or the editor.
@@ -78,5 +84,5 @@ The Academy has the focus. Both live in this repo, and lessons, studio and engin
 - This repo is public. No personal names, and nothing about private games or sites. A pre-push hook checks for some of it.
 - Ideas from other engines, never their code or text.
 - Measure before saying that something is faster, and compare the results too, so that a fast but wrong version fails.
-- Keep commands under a minute or two: split tests and run the parts side by side. The browser checks use port 4173, so run only one `scripts/e2e.mjs` at a time, with the parts you need as arguments.
+- Keep commands under a minute or two: split tests and run the parts side by side. `scripts/e2e.mjs` takes the parts you need as arguments. It uses port 4173, or the one in `E2E_PORT`, so that two working copies can run it at the same time.
 - `npm run build:core` after a change in `packages/wasm/core/`, and `npm run build` before browser checks. They test what was built last.

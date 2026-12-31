@@ -41,19 +41,20 @@ function readForm(shape: NodeFile, spot: Spot): Form {
   const { x, y, scale } = within(shape, spot);
   if (Array.isArray(shape.outline)) return { kind: "outline", corners: (shape.outline as Place[]).map(([cx, cy]): Place => [x + cx * scale, y + cy * scale]) };
   if (Array.isArray(shape.box)) return { kind: "box", x, y, width: (shape.box as number[])[0]! * scale, height: (shape.box as number[])[1]! * scale };
+  if (Array.isArray(shape.capsule)) return { kind: "capsule", x, y, width: (shape.capsule as number[])[0]! * scale, height: (shape.capsule as number[])[1]! * scale };
   return { kind: "circle", x, y, radius: number(shape.circle, 1) * scale };
 }
 
 function writeForm(shape: NodeFile, form: Form, spot: Spot): void {
-  for (const key of ["x", "y", "scale", "box", "circle", "outline"]) delete shape[key];
+  for (const key of ["x", "y", "scale", "box", "capsule", "circle", "outline"]) delete shape[key];
   const own = (x: number, y: number): [number, number] => [tidy((x - spot.x) / spot.scale), tidy((y - spot.y) / spot.scale)];
   if (form.kind === "outline") shape.outline = form.corners.map(([x, y]) => own(x, y));
   else {
     const [x, y] = own(form.x, form.y);
     if (x !== 0) shape.x = x;
     if (y !== 0) shape.y = y;
-    if (form.kind === "box") shape.box = [tidy(form.width / spot.scale), tidy(form.height / spot.scale)];
-    else shape.circle = tidy(form.radius / spot.scale);
+    if (form.kind === "circle") shape.circle = tidy(form.radius / spot.scale);
+    else shape[form.kind] = [tidy(form.width / spot.scale), tidy(form.height / spot.scale)];
   }
 }
 

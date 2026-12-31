@@ -3,7 +3,7 @@ import { Flag, Happened, Int, Kind, Num } from "./layout";
 import { capacity, has, int, num, place, points, setNum, used } from "./nodes";
 import { report } from "./events";
 
-const TOUCHING = 1e-6;
+export const TOUCHING = 1e-6;
 const ROUNDS = 6;
 
 /** The shapes that block right now, all areas, and everything that an area can notice: characters and areas, in order of their numbers. */
@@ -16,6 +16,10 @@ let otherCount = 0;
 /** For each of these: the character that it is or that it belongs to, or -1. */
 let owners = new StaticArray<i32>(0);
 let outdated = true;
+
+/** For finding a way: the shapes that block. */
+export function wallsThere(): i32 { return wallCount; }
+export function wallAt(i: i32): i32 { return unchecked(walls[i]); }
 
 export function forgetLists(): void { outdated = true; }
 
@@ -47,7 +51,7 @@ function ownerOf(node: i32): i32 {
 }
 
 /** The round shape of a character, or -1. */
-function feetOf(character: i32): i32 {
+export function feetOf(character: i32): i32 {
   for (let child = int(character, Int.first); child >= 0; child = int(child, Int.after)) {
     if (int(child, Int.kind) == Kind.Shape && int(child, Int.count) == 0 && num(child, Num.radius) > 0) return child;
   }
@@ -62,6 +66,11 @@ function nearestOnLine(x: f64, y: f64, ax: f64, ay: f64, bx: f64, by: f64): void
   const along = length == 0 ? 0 : min<f64>(1, max<f64>(0, ((x - ax) * dx + (y - ay) * dy) / length));
   nearX = ax + dx * along;
   nearY = ay + dy * along;
+}
+
+export function distanceToLine(x: f64, y: f64, ax: f64, ay: f64, bx: f64, by: f64): f64 {
+  nearestOnLine(x, y, ax, ay, bx, by);
+  return Math.sqrt((x - nearX) * (x - nearX) + (y - nearY) * (y - nearY));
 }
 
 let atX: f64 = 0;
@@ -110,10 +119,8 @@ function pushOut(radius: f64, mask: i32): bool {
   return false;
 }
 
-/** Moves a character by a distance in the world. It stops at solids and slides along them. */
-export function move(character: i32, dx: f64, dy: f64): void {
-  const distance = Math.sqrt(dx * dx + dy * dy);
-  if (!(distance > 0) || !isFinite(distance)) return;
+/** Makes sure that it is known where a character is and what blocks, also in the middle of an update. */
+export function prepare(character: i32): void {
   if (outdated) {
     // Something was added or removed since the update began, so its place isn't known yet.
     let root = character;
@@ -121,6 +128,13 @@ export function move(character: i32, dx: f64, dy: f64): void {
     place(root);
     list();
   } else place(character);
+}
+
+/** Moves a character by a distance in the world. It stops at solids and slides along them. */
+export function move(character: i32, dx: f64, dy: f64): void {
+  const distance = Math.sqrt(dx * dx + dy * dy);
+  if (!(distance > 0) || !isFinite(distance)) return;
+  prepare(character);
   const parent = int(character, Int.parent);
   const size: f64 = parent < 0 ? 1 : num(parent, Num.worldScale);
   if (size == 0) return;
@@ -347,6 +361,15 @@ export function notice(): void {
   const swap = before;
   before = now;
   now = swap;
+}
+
+/** Takes back that an area noticed someone, because nobody was told. If they are still there, the next update says it again. */
+export function takeBack(area: i32, other: i32): void {
+  for (let i = 0; i < before.length; i += 2) {
+    if (before[i] != area || before[i + 1] != other) continue;
+    before.splice(i, 2);
+    return;
+  }
 }
 
 /** Forgets that a removed node was in an area, or that someone was in it. */

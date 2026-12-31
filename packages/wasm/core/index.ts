@@ -4,9 +4,11 @@ import { animate } from "./animate";
 import { forget, forgetLists, list, notice } from "./collide";
 import { draw, drawCount as drawings, drawing } from "./draw";
 import { attach as attachNode, detach as detachNode, numbers, place, points, release, used, whole } from "./nodes";
+import { way } from "./way";
 
 export { create, reserve } from "./nodes";
-export { contains, move } from "./collide";
+export { contains, move, takeBack } from "./collide";
+export { findWay } from "./way";
 export { addAnimation, addFrame, play, showFrame } from "./animate";
 
 export function attach(node: i32, parent: i32, before: i32): void {
@@ -49,4 +51,7 @@ export function drawingAt(): usize { return changetype<usize>(drawing); }
 export function drawCount(): i32 { return drawings; }
 export function eventsAt(): usize { return changetype<usize>(eventTable); }
 export function eventCount(): i32 { return events; }
+/** The corners of the last way: where they are, and how many numbers. */
+export function wayAt(): usize { return way.dataStart; }
+export function wayLength(): i32 { return way.length; }
 export function rows(): i32 { return used; }

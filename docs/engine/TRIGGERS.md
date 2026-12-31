@@ -15,7 +15,7 @@ A trigger is an **area** that notices someone, and a **script** that decides wha
 
 ## Every type, and whether it can be made
 
-"Now" means with the code as it is, including the part that has no tests yet.
+"Now" means with the code as it is.
 
 | Trigger | How | Now? |
 |---|---|---|
@@ -29,9 +29,9 @@ A trigger is an **area** that notices someone, and a **script** that decides wha
 | Two things at once ("player **and** key are here") | Look at who is in the area now | yes |
 | Zone that changes something while you are in it (size, speed, music) | Enter and leave | size and speed yes; music needs the Sound node |
 | Thing to pick up, made while playing | A scene added by a script, with its own area | yes |
-| Attack that hits a body (area against area) | Areas that notice areas, on their own layers | yes, started |
+| Attack that hits a body (area against area) | Areas that notice areas, on their own layers | yes |
 | What an enemy sees | A large area, then a line of sight | the area yes; the line of sight is missing |
-| Area that belongs to someone (don't notice yourself) | `owner`; never your own character | yes, started |
+| Area that belongs to someone (don't notice yourself) | `owner`; never your own character | yes |
 | Jump or bridge that moves the player | Script that moves a locked player | partly: moving over time has to be written by hand |
 | Place on a map that shows its name | Area and a label | the area yes; text in the game is missing |
 | Under the pointer or a finger | A question to the core: what is at this point? `Area.contains` for one area | partly: for one area, not for "whatever is on top" |
@@ -43,10 +43,10 @@ A trigger is an **area** that notices someone, and a **script** that decides wha
 
 ## To do
 
-1. **Tests for what was started:** areas notice areas (also when one is removed, switched off or changes layer); several layers; leaves before enters; `walkedIn` and `fromStart`; own character never; capsules in every combination
-   (walls, areas, the file key `capsule`, the editor); `Emitter.once`; `Walk.locked`.
+1. ~~Tests for what was started~~ Done on 2026-12-31 (`packages/world/src/areas.test.ts`). They turned up three mistakes, now fixed: an area that is removed didn't say that its visitors left; a visitor was forgotten
+   when a listener switched the area off and it was switched on again; and the editor broke capsules when it changed them.
 2. Areas that notice solids.
 3. "What is at this point?", with the topmost first.
 4. Line of sight: a ray against walls, giving the nearest hit (QUERY-001).
 5. Pause for a part of the tree.
-6. The editor: capsules, and choosing layers.
+6. The editor: choosing layers.

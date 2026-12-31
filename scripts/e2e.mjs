@@ -1,6 +1,7 @@
 // Tries the built playground in Edge. Run with `npm run e2e`, or after a build
 // `node scripts/e2e.mjs debugs teaches` for only some parts. Screenshots go to the folder in E2E_SHOTS, if set.
 // E2E_SLOW=4 slows the processor down, to find tests that only pass on a fast computer. E2E_FONT=Verdana imitates Linux's wider font.
+// E2E_PORT=4183 uses another port, so that two runs don't get in each other's way.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
@@ -10,7 +11,8 @@ const source = async (path) => (await readFile(`packages/games/src/tictactoe/${p
 const lineOf = (text, part) => text.split("\n").findIndex((line) => line.includes(part)) + 1;
 const PLACE = 0.18, INVALID = 0.3, WIN = 1.1, DRAW = 0.9; // sound effects, by length in seconds
 
-const server = await preview({ root: "apps/playground", preview: { port: 4173, strictPort: true } });
+const PORT = Number(process.env.E2E_PORT ?? 4173), SITE = `http://localhost:${PORT}`;
+const server = await preview({ root: "apps/playground", preview: { port: PORT, strictPort: true } });
 const browser = await chromium.launch({ channel: "msedge" });
 
 /** Where something is, once it has stayed there for a moment. On a slow computer, the page may still be settling. */
@@ -34,7 +36,7 @@ async function open({ wasm = false } = {}) {
   page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   // Everything must come from the site itself.
   page.on("request", (request) => {
-    if (!/^(http:\/\/localhost:4173\/|data:|blob:|about:)/.test(request.url())) errors.push(`Outside request: ${request.url()}`);
+    if (![`${SITE}/`, "data:", "blob:", "about:"].some((start) => request.url().startsWith(start))) errors.push(`Outside request: ${request.url()}`);
   });
   // E2E_SLOW=4 makes the processor four times slower, like a small build machine.
   if (process.env.E2E_SLOW) await (await page.context().newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_SLOW) });
@@ -62,7 +64,7 @@ async function open({ wasm = false } = {}) {
     await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": policy } });
   });
   page.setDefaultTimeout(10_000);
-  await page.goto("http://localhost:4173/#tic-tac-toe");
+  await page.goto(`${SITE}/#tic-tac-toe`);
 
   const canvas = page.frameLocator("iframe[title=Game]").locator("canvas");
   const inFrame = async (fn) => (await (await page.locator("iframe[title=Game]").elementHandle()).contentFrame()).evaluate(fn);
@@ -681,7 +683,7 @@ async function worksInAHostPage() {
         </script>`,
     });
   });
-  await page.goto("http://localhost:4173/host/");
+  await page.goto(`${SITE}/host/`);
   const canvas = page.frameLocator("iframe[title=Game]").locator("canvas");
   await canvas.waitFor();
   await page.getByRole("treeitem", { name: "turn.ts" }).click();
@@ -702,7 +704,7 @@ async function worksInAHostPage() {
 async function buildsAGame() {
   const { page, errors, shot } = await open();
   await page.setViewportSize({ width: 1280, height: 1600 }); // the editor only draws lines in view, and `write` reads them
-  await page.goto("http://localhost:4173/#lesson/E1");
+  await page.goto(`${SITE}/#lesson/E1`);
   await page.getByRole("button", { name: /rock-paper-scissors/ }).click();
   assert.match(page.url(), /#lesson\/rock-paper-scissors$/);
   const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
@@ -779,7 +781,7 @@ async function buildsAGame() {
 async function buildsGuessTheWord() {
   const { page, errors, shot } = await open();
   await page.setViewportSize({ width: 1280, height: 1600 });
-  await page.goto("http://localhost:4173/#unlock/guess-the-word");
+  await page.goto(`${SITE}/#unlock/guess-the-word`);
   const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
   const write = async (part, edit) => {
     await part.locator(".cm-content").last().click(); // brings all of it into view, which is what gets drawn
@@ -861,7 +863,7 @@ async function buildsGuessTheNumber() {
     await page.keyboard.press("Control+Enter");
   };
 
-  await page.goto("http://localhost:4173/#unlock/F5");
+  await page.goto(`${SITE}/#unlock/F5`);
   const task = page.locator(".jq-cell-code").filter({ has: page.locator('[aria-label="Your code for The missing test case"]') });
   const isFree = "function isFree(total: number): boolean {\n  return total >= 50;\n}\nconst below = isFree(20) === false;\nconst above = isFree(80) === true;\n";
   await write(task, `${isFree}const allPass = below && above;`);
@@ -873,7 +875,7 @@ async function buildsGuessTheNumber() {
   await task.getByText("Right.").waitFor();
 
   await page.goto("about:blank");
-  await page.goto("http://localhost:4173/#unlock/guess-the-number");
+  await page.goto(`${SITE}/#unlock/guess-the-number`);
   const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
   const pass = async (title, code) => {
     await write(step(title), code);
@@ -957,7 +959,7 @@ async function knowsAMac() {
   const { page, errors, shot } = await open();
   await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
   await page.goto("about:blank");
-  await page.goto("http://localhost:4173/#lesson/E1");
+  await page.goto(`${SITE}/#lesson/E1`);
   const cell = (i) => page.locator(".jq-cell-code").nth(i);
   await page.getByText("Cmd+/").first().waitFor();
   const wrong = () => page.evaluate(() => [document.body.innerText, ...[...document.querySelectorAll("[title]")].map((node) => node.title)].join("\n").match(/.*Ctrl(?!\+Space).*/g));
@@ -976,7 +978,7 @@ async function knowsAMac() {
 
   // Cmd+click follows a name. Ctrl+click is a Mac's right-click, so it doesn't.
   await page.goto("about:blank");
-  await page.goto("http://localhost:4173/#unlock/D2");
+  await page.goto(`${SITE}/#unlock/D2`);
   const name = cell(0).locator(".cm-line").first().getByText("scores");
   const uses = page.getByRole("dialog", { name: "Where scores is used" });
   await name.click({ modifiers: ["Control"] });
@@ -990,7 +992,7 @@ async function knowsAMac() {
 
 async function teachesFirstSteps() {
   const { page, errors, shot } = await open();
-  await page.goto("http://localhost:4173/#lesson/E1");
+  await page.goto(`${SITE}/#lesson/E1`);
   const cell = (i) => page.locator(".jq-cell-code").nth(i);
   const says = (i, text) => cell(i).locator(".jq-out").getByText(text).first().waitFor();
   const click = (i, line) => cell(i).locator(".cm-line").nth(line).click();
@@ -1016,14 +1018,14 @@ async function teachesFirstSteps() {
 
   // Pressing on while a program runs: the runs wait their turn.
   await page.goto("about:blank");
-  await page.goto("http://localhost:4173/#lesson/E1");
+  await page.goto(`${SITE}/#lesson/E1`);
   await click(2, 0);
   for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Enter");
   for (const i of [2, 3, 4]) await cell(i).locator(".jq-out pre").first().waitFor();
   assert.equal(await page.getByText("Next: Chapter 2: Data. Complete Rock, paper, scissors to continue.").count(), 1);
 
   // One book at a time: going to another one changes the list and closes the old tabs.
-  await page.goto("http://localhost:4173/#unlock/E1");
+  await page.goto(`${SITE}/#unlock/E1`);
   await page.getByRole("button", { name: /mistakes-and-errors/ }).first().click();
   assert.equal(await page.locator(".jq-file-tab").count(), 2);
   await page.getByRole("button", { name: "Chapter 2: Data" }).click();
@@ -1034,7 +1036,7 @@ async function teachesFirstSteps() {
 
   // Broken programs have their red line from the start. It says what is wrong, and goes when the program is repaired.
   await page.goto("about:blank");
-  await page.goto("http://localhost:4173/#lesson/E2");
+  await page.goto(`${SITE}/#lesson/E2`);
   const red = (i) => cell(i).locator(".cm-lintRange-error");
   await red(0).waitFor();
   await red(0).hover();
@@ -1088,14 +1090,14 @@ async function checksTypes() {
   };
   const run = () => page.keyboard.press("Control+Enter");
 
-  await page.goto("http://localhost:4173/#unlock/D2");
+  await page.goto(`${SITE}/#unlock/D2`);
   await program(0).locator(".cm-line").first().click();
   await run();
   await program(0).locator(".jq-out pre").first().waitFor();
   assert.deepEqual(downloads, [], "other lessons don't download it");
 
   await page.goto("about:blank");
-  await page.goto("http://localhost:4173/#unlock/T1");
+  await page.goto(`${SITE}/#unlock/T1`);
   await red(program(2)).waitFor();
   assert.equal(downloads.length, 1);
   await red(program(2)).hover();
@@ -1144,7 +1146,7 @@ async function checksTypes() {
   // Without a connection, it says so and doesn't pass. Later it works again.
   await page.goto("about:blank");
   await page.route(/\/types-[^/]*\.js$/, (route) => route.abort());
-  await page.goto("http://localhost:4173/#unlock/T1");
+  await page.goto(`${SITE}/#unlock/T1`);
   const list = cell("Your code for An empty array");
   await write(list, "const temperatures: number[] = [];\ntemperatures.push(21);\ntemperatures.push(19);");
   await run();
@@ -1161,13 +1163,13 @@ async function checksTypes() {
 async function teachesLists() {
   const { page, errors, shot } = await open();
   // Locked until the first game is completed. It still shows its title, and what opens it.
-  await page.goto("http://localhost:4173/#lesson/D2");
+  await page.goto(`${SITE}/#lesson/D2`);
   await page.getByRole("heading", { name: "Arrays", exact: true }).waitFor();
   assert.equal(await page.getByText("Complete Rock, paper, scissors to continue.").count(), 3); // in the page, above the files, and at the next book
   assert.equal(await page.locator(".jq-cell-code").count(), 0);
   assert.ok(await page.locator(".jq-file", { hasText: /1\.2\.2\s*arrays\.ts/ }).isDisabled());
   await shot("locked");
-  await page.goto("http://localhost:4173/#unlock/D2");
+  await page.goto(`${SITE}/#unlock/D2`);
   const task = (title) => page.locator("section", { has: page.locator("h3", { hasText: new RegExp(`^${title.replace("?", "\\?")}(\\s*Cleared)?$`) }) }).last();
   const says = (box, text) => box.getByText(text).first().waitFor();
   const tool = (name) => page.getByRole("toolbar").getByRole("button", { name, exact: true }).click();
@@ -1368,7 +1370,7 @@ async function teachesLists() {
     for (const [step, name] of [["examples", "Test cases"], ["use", "Development"], ["test", "Verify"]]) {
       await page.setViewportSize({ width, height: 800 });
       await page.goto("about:blank");
-      await page.goto(`http://localhost:4173/#lesson/D2/${step}`);
+      await page.goto(`${SITE}/#lesson/D2/${step}`);
       await page.locator(".jq-page").waitFor();
       await page.waitForTimeout(400); // the editors measure themselves a moment later
       const off = await page.getByRole("button", { name: new RegExp(`^${name}`) }).evaluate((node) =>
@@ -1385,7 +1387,7 @@ async function teachesLists() {
 /** A sheet is imported, cut, animated and walked with, without writing code. */
 async function animatesASheet() {
   const { page, errors, shot, press } = await open({ wasm: true });
-  await page.goto("http://localhost:4173/#editor");
+  await page.goto(`${SITE}/#editor`);
   const field = (name) => page.getByRole("spinbutton", { name, exact: true });
   const message = page.locator(".jq-message");
   const frames = page.locator(".jq-frame");
@@ -1513,7 +1515,7 @@ async function animatesASheet() {
 /** A table gets its shapes in the editor, and someone walks around it. */
 async function shapesATable() {
   const { page, errors, shot, press } = await open({ wasm: true });
-  await page.goto("http://localhost:4173/#editor");
+  await page.goto(`${SITE}/#editor`);
   const field = (name) => page.getByRole("spinbutton", { name, exact: true });
   const saved = () => page.evaluate(() => new Promise((resolve) => {
     const opening = indexedDB.open("jacquard");
@@ -1560,6 +1562,20 @@ async function shapesATable() {
   await field("Middle, across").fill("0");
   await field("Height").fill("20");
   await field("Height").press("Tab");
+
+  // A capsule has the same handles as a rectangle.
+  const become = async (form) => {
+    await page.getByRole("combobox", { name: "Form" }).click();
+    await page.getByRole("option", { name: form }).click();
+  };
+  await become("Capsule");
+  assert.deepEqual(await solid(), { kind: "Shape", y: -10, capsule: [60, 20] });
+  await drag([30, -10], [34, -10]);
+  assert.deepEqual(await solid(), { kind: "Shape", x: 2, y: -10, capsule: [64, 20] });
+  await shot("editor-capsule");
+  await page.keyboard.press("Control+z");
+  await become("Rectangle");
+  assert.deepEqual(await solid(), { kind: "Shape", y: -10, box: [60, 20] });
 
   // An outline gets a corner, and loses it again.
   await page.getByRole("combobox", { name: "Form" }).click();
@@ -1617,7 +1633,7 @@ async function shapesATable() {
 /** A room is made from three pictures, without writing code, and played. */
 async function buildsARoom() {
   const { page, errors, shot, press } = await open({ wasm: true });
-  await page.goto("http://localhost:4173/#editor");
+  await page.goto(`${SITE}/#editor`);
   const field = (name) => page.getByRole("spinbutton", { name, exact: true });
   const saved = () => page.evaluate(() => new Promise((resolve) => {
     const opening = indexedDB.open("jacquard");
@@ -1798,7 +1814,7 @@ async function buildsARoom() {
 
 async function walksInARoom() {
   const { page, errors, shot } = await open({ wasm: true });
-  await page.goto("http://localhost:4173/#room");
+  await page.goto(`${SITE}/#room`);
   await page.waitForFunction(() => window.room);
   const walker = () => page.evaluate(() => {
     const { x, y, scripts, children: [body] } = window.room.world.root.find("things/player");

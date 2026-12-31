@@ -1,5 +1,5 @@
 import { Emitter, type Point } from "@jacquard-engine/core";
-import { Flag, Int, Kind, Num, numberAt, wholeAt } from "@jacquard-engine/wasm";
+import { Flag, Found, Int, Kind, Num, numberAt, wholeAt } from "@jacquard-engine/wasm";
 import type { NodeFile } from "./files";
 import type { AnyScript, ScriptClass } from "./script";
 import type { World } from "./world";
@@ -246,6 +246,15 @@ export class Solid extends Node {
   set layer(name: string) { this.setInt(Int.layer, this.world.layers([name])); }
 }
 
+/**
+ * How looking for a way went. `path` has the places to go to in a straight line, one after the other, without the one to start from.
+ * Without a way, `why` says what is wrong, and `nearest` is the place nearest to the goal that can be reached:
+ * `stuck` when the character already stands in something solid, `occupied` when it can't stand at the goal, `closed` when nothing leads there,
+ * and `too large` when the room is too large to look through for someone so small.
+ */
+export type Way = { found: true; path: Point[] } | { found: false; why: "stuck" | "occupied" | "closed" | "too large"; nearest: Point };
+const reasons = { [Found.stuck]: "stuck", [Found.occupied]: "occupied", [Found.closed]: "closed", [Found.large]: "too large" } as const;
+
 /** Someone who moves and is stopped by solids. Its round shape is what touches them. */
 export class Character extends Node {
   static override readonly kind = Kind.Character;
@@ -269,6 +278,18 @@ export class Character extends Node {
     this.world.core.move(this.id, x, y);
     return { x: (this.x - from.x) * size, y: (this.y - from.y) * size };
   }
+
+  /**
+   * Looks for a way to a place in the world, around the solids that stop it and as wide as it is. With `near` it's enough to come that close, such as to a chest that is solid itself.
+   * It doesn't walk, and it doesn't know about areas or other characters.
+   */
+  findWay({ x, y }: Point, near = 0): Way {
+    if (![x, y, near].every(Number.isFinite) || near < 0) throw new Error(`"${this.name}" can't look for a way to x ${x}, y ${y}, near ${near}`);
+    if (this.removed) return { found: false, why: "stuck", nearest: this.worldPosition };
+    const { found, corners } = this.world.core.findWay(this.id, x, y, near);
+    const path = Array.from({ length: corners.length / 2 }, (_, i) => ({ x: corners[i * 2]!, y: corners[i * 2 + 1]! }));
+    return found === Found.way ? { found: true, path } : { found: false, why: reasons[found as keyof typeof reasons], nearest: path[0] ?? this.worldPosition };
+  }
 }
 
 /**
@@ -276,7 +297,7 @@ export class Character extends Node {
  * by their shapes (`areaEnter`, `areaLeave`, `areas`), but never the character that it belongs to.
  *
  * It looks once in every update, after the scripts, and then says what changed. First it says who left and then who came in, so a script that remembers "the one I am at" ends with
- * the right one. Someone who is removed, or an area that is switched off, also counts as leaving.
+ * the right one. Someone who is removed also counts as leaving, and when the area is switched off or removed, everyone in it leaves.
  */
 export class Area extends Node<{ enter: Character; leave: Character; areaEnter: Area; areaLeave: Area }> {
   static override readonly kind = Kind.Area;
@@ -313,6 +334,12 @@ export class Area extends Node<{ enter: Character; leave: Character; areaEnter: 
   /** Whether someone who is in it came in from outside. It is false for who was there from the start: when the room began, when one of them was made, or when the area was switched on. */
   walkedIn(who: Character | Area): boolean {
     return (who instanceof Area ? this.areas.has(who) : this.visitors.has(who)) && !this.fromStart.has(who);
+  }
+
+  /** Says that everyone in it left, while its listeners are still there. */
+  override remove(): void {
+    if (!this.removed && this !== (this.world.root as AnyNode)) this.world.empty(this);
+    super.remove();
   }
 
   /** Whether a place in the world is in it, also while it isn't active. */

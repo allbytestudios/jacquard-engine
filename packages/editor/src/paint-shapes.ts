@@ -9,7 +9,9 @@ export function paintShape(context: CanvasRenderingContext2D, form: Form, color:
   context.beginPath();
   if (form.kind === "circle") context.arc(...at(form.x, form.y), form.radius * scale, 0, Math.PI * 2);
   else if (form.kind === "box") context.rect(...at(form.x - form.width / 2, form.y - form.height / 2), form.width * scale, form.height * scale);
-  else {
+  else if (form.kind === "capsule") {
+    context.roundRect(...at(form.x - form.width / 2, form.y - form.height / 2), form.width * scale, form.height * scale, (Math.min(form.width, form.height) / 2) * scale);
+  } else {
     for (const [x, y] of form.corners) context.lineTo(...at(x, y));
     context.closePath();
   }

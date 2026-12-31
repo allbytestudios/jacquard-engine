@@ -2,7 +2,7 @@
 import { Event, Int, Num } from "../core/layout";
 import binary from "./generated/core";
 
-export { Draw, Event, Flag, Happened, Int, Kind, Num } from "../core/layout";
+export { Draw, Event, Flag, Found, Happened, Int, Kind, Num } from "../core/layout";
 
 interface Exports {
   memory: WebAssembly.Memory;
@@ -16,6 +16,10 @@ interface Exports {
   showFrame(node: number, frame: number): void;
   move(character: number, dx: number, dy: number): void;
   contains(area: number, x: number, y: number): number;
+  takeBack(area: number, other: number): void;
+  findWay(character: number, x: number, y: number, near: number): number;
+  wayAt(): number;
+  wayLength(): number;
   begin(root: number): void;
   finish(root: number, dt: number): void;
   numbersAt(): number;
@@ -101,6 +105,20 @@ export class Core {
   /** Whether a place is in an area, where that was after the last update. */
   contains(area: number, x: number, y: number): boolean {
     return this.wasm.contains(area, x, y) !== 0;
+  }
+
+  /** For an `enter` that nobody was told about: if they are still there, the next update says it again. */
+  takeBack(area: number, other: number): void {
+    this.wasm.takeBack(area, other);
+  }
+
+  /** Looks for a way to a place in the world, or to within a distance of it. `found` is one of `Found`, and `corners` has x and y by turns. */
+  findWay(character: number, x: number, y: number, near: number): { found: number; corners: number[] } {
+    const found = this.wasm.findWay(character, x, y, near);
+    const corners = [...new Float64Array(this.wasm.memory.buffer, this.wasm.wayAt(), this.wasm.wayLength())];
+    // Its tables may have made the memory grow, and then the views are empty.
+    if (this.numbers.length === 0) this.refresh();
+    return { found, corners };
   }
 
   /** Call it before the scripts of an update, and `finish` after them. */

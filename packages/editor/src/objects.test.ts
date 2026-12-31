@@ -6,10 +6,11 @@ import {
   shapesOf, thing, usesOfObject, visiblePart,
 } from "./objects";
 import { addSheet, emptyProject, putAnimation, renameAnimation, scenesWith, type Project } from "./project";
-import { boundsOf, convert, crossesItself, dragHandle, handlesOf, isInside, moveForm, removeCorner, type Form } from "./shapes";
+import { boundsOf, convert, crossesItself, distanceToLine, dragHandle, handlesOf, isInside, moveForm, removeCorner, type Form } from "./shapes";
 
 const box: Form = { kind: "box", x: 0, y: -10, width: 100, height: 20 };
 const circle: Form = { kind: "circle", x: 5, y: 5, radius: 10 };
+const capsule: Form = { kind: "capsule", x: 0, y: 0, width: 60, height: 20 };
 const triangle: Form = { kind: "outline", corners: [[0, 0], [10, 0], [0, 10]] };
 const handle = (form: Form, index: number, adds?: boolean) => handlesOf(form).find((one) => one.index === index && one.adds === adds)!;
 
@@ -34,6 +35,34 @@ describe("a shape", () => {
     expect(four).toEqual({ kind: "outline", corners: [[0, 0], [10, 0], [0, 10], [-5, 5]] });
     expect(removeCorner(four, 3)).toEqual(triangle);
     expect(removeCorner(triangle, 0)).toBe(triangle);
+  });
+
+  it("can be a capsule, lying or standing", () => {
+    const standing: Form = { ...capsule, width: 20, height: 60 };
+    expect([[29, 0], [29, 9], [15, 9], [0, 11]].map(([x, y]) => isInside(capsule, [x!, y!]))).toEqual([true, false, true, false]);
+    expect([[0, 29], [9, 29], [9, 15], [11, 0]].map(([x, y]) => isInside(standing, [x!, y!]))).toEqual([true, false, true, false]);
+    expect([distanceToLine(capsule, [0, 13]), distanceToLine(capsule, [35, 0]), distanceToLine(standing, [0, 28])]).toEqual([3, 5, 2]);
+    expect(dragHandle(capsule, handle(capsule, 3), [50, 99])).toEqual({ ...capsule, x: 10, width: 80 });
+    for (const form of [capsule, standing, { ...capsule, width: 20 }]) {
+      const outline = convert(form, "outline");
+      expect([boundsOf(outline), crossesItself(outline)]).toEqual([boundsOf(form), false]);
+      expect(new Set((outline as Form & { kind: "outline" }).corners.map(String)).size).toBe((outline as Form & { kind: "outline" }).corners.length);
+    }
+    expect(convert(box, "capsule")).toEqual({ ...box, kind: "capsule" });
+    expect(convert(capsule, "box")).toEqual({ ...capsule, kind: "box" });
+    expect(convert(capsule, "circle")).toEqual({ kind: "circle", x: 0, y: 0, radius: 10 });
+  });
+
+  it("stays one form in the file when a capsule is moved or becomes something else, so the engine still opens it", async () => {
+    const file: NodeFile = { children: [{ kind: "Area", name: "reach", x: 10, scale: 2, children: [{ kind: "Shape", capsule: [30, 10] }] }] };
+    const project = addObject(emptyProject(), "table", file);
+    expect(shapesOf(project, "table")[0]!.form).toEqual({ ...capsule, x: 10 });
+    for (const form of [moveForm({ ...capsule, x: 10 }, 4, 6), circle, box, triangle, capsule]) {
+      const changed = setForm(project, "table", 0, form);
+      expect(shapesOf(changed, "table")[0]!.form).toEqual(form);
+      const world = await World.open({ project: changed.files, start: "table" });
+      expect(world.root.find("reach").children).toHaveLength(1);
+    }
   });
 
   it("keeps its place in another form", () => {

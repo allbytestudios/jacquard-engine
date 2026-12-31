@@ -4,6 +4,7 @@
 People need a visual editor for what has to be judged by eye. The rest of this page is a **proposal** of how; nothing is built.
 
 It is based on what a larger web game learned from being built with AI, with its own MCP server and an automatic player. The lessons come from its written notes.
+**How the layers are kept apart, how input is confirmed and how to tell whose fault something is: `LAYERS.md`. It goes first where the two differ.**
 This is about making games. The Academy's lessons stay without AI answers, as decided earlier.
 
 ## 1. Who does what
@@ -65,7 +66,7 @@ What an AI needs instead of eyes. The core has all of this in its memory, so it 
 - **Prepare a situation, but don't fake an action:** start in a room with a saved state is fine; setting the result of an action isn't a test of it.
 - **The same every time:** fixed steps, and chance from a seed. The same input gives the same game, so a bug can be played back. Our debugger already works with recordings.
 - **Without pictures and as fast as it can**, for tests and automatic players.
-- **An automatic player is a separate program** that only uses these commands. It isn't part of the engine. If it needs something they can't do, that is a gap to close here, not a reason to reach around them.
+- **An automatic player (Autoplay) is a layer of its own** that only uses these commands. The concept belongs to Jacquard (`LAYERS.md`), but no other layer depends on it. If it needs something they can't do, that is a gap to close here, not a reason to reach around them.
 - **One at a time has the controls:** a person, an AI or a script. It can be seen who, and a person can take over at any moment.
 
 ## 5. Small answers
@@ -84,7 +85,7 @@ The cost of an AI is mostly the text of the answers, not the number of actions. 
 - **Safety:** only from this computer, with a code that is shown in the editor and typed in once, because any website could try to reach such a program. It may only read until the person allows changes (EST-267). Code from the project still runs in the sandbox and can't use the connection.
 - **Files on disk:** an AI that writes code works best with ordinary files and version control. A project can be opened from a folder, and the tab follows changes in it. The browser's own storage stays the way that works everywhere.
 - **It mustn't hang:** each call has a limit, a call that takes too long fails alone, "is it alive?" and "start again" always work, and after a break the connection comes back by itself.
-- Players' games don't contain any of this.
+- **Changed by the owner on 2026-12-31:** delivered games do have the hooks for looking, acting and testing. For now anyone may use them; permissions come later (`LAYERS.md`, section 9).
 
 ## 7. What it changes in the plan
 
