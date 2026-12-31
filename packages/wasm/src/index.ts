@@ -22,6 +22,7 @@ interface Exports {
   wayLength(): number;
   begin(root: number): void;
   finish(root: number, dt: number): void;
+  draw(root: number, x: number, y: number, width: number, height: number): void;
   numbersAt(): number;
   numbersLength(): number;
   wholeAt(): number;
@@ -132,7 +133,14 @@ export class Core {
     this.refresh();
   }
 
-  /** What to draw after the last update, from back to front: `count` rows with the columns of `Draw`. */
+  /** Works out what a camera sees that looks at a place, with this much of the world on the screen. `drawing` has it. */
+  draw(root: number, x: number, y: number, width: number, height: number): void {
+    this.wasm.draw(root, x, y, width, height);
+    // Many copies of a backdrop can make the memory grow.
+    if (this.numbers.length === 0) this.refresh();
+  }
+
+  /** What the last `draw` found, from back to front: `count` rows with the columns of `Draw`. */
   get drawing(): { rows: Float64Array; count: number } {
     return { rows: new Float64Array(this.wasm.memory.buffer, this.wasm.drawingAt()), count: this.wasm.drawCount() };
   }

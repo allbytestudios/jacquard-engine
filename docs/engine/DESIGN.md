@@ -186,7 +186,7 @@ The browser changes some things:
 | **E. A large scene** | Camera, backdrops, a second room | A real town square, made in the editor |
 
 **Step A was built on 2026-12-30.** `packages/wasm/core/` is the core in AssemblyScript (13 KB), `packages/wasm` shares its memory, and `packages/world` has the nodes, scripts and files. The core
-matched the earlier TypeScript version in 300,000 random moves, and that version is gone. Backdrop, Sound, rotation and see-through nodes are not in it yet. PixiJS still draws, on the page and not in a worker.
+matched the earlier TypeScript version in 300,000 random moves, and that version is gone. Backdrop, Sound, rotation and see-through nodes came later (`LOOKS.md`). PixiJS still draws, on the page and not in a worker.
 
 **Step B was built on 2026-12-30:** `packages/editor`, at `#editor` in the playground. Import pictures, cut them, mark the feet, make animations or all eight directions at once, time them, and walk around.
 - The preview is played by the engine's core, so it looks the same in a game. "Walk around" is the engine itself.
@@ -211,7 +211,7 @@ matched the earlier TypeScript version in 300,000 random moves, and that version
 - "Play" runs the room in the engine, with the shapes over it if you like. It is on the page itself, not in the sandbox: only scripts that come with the editor run, never code from a project.
 - Not yet: other scripts, a tree where one thing can be put in another, and the running game's live tree.
 
-**The first part of step E was built on 2026-12-30:** doors and large rooms. Backdrops are still to do.
+**The first part of step E was built on 2026-12-30:** doors and large rooms. Backdrops were added on 2026-12-31 (`LOOKS.md`).
 - **The engine knows no doors** (the owner's decision). A door is a custom trigger: an area that notices someone, and a script that decides what happens. The engine only has the parts for it: `Area`, `world.go`, `arrive` and `world.memory`.
 - `packages/editor/src/starter/door.ts` is a **script to start from**. The editor runs it until a project can hold its own scripts, and then it becomes a file in the project that people can change. It is, as in Godot, on a scene with a setting for the scene behind it. `to` is the room, and `at` is the door there where someone comes out. In front of it they stand
   `distance` away and look the way it `facing` says. So there are no positions to keep for each pair of rooms, and two doors can lead to the same room.
@@ -221,7 +221,6 @@ matched the earlier TypeScript version in 300,000 random moves, and that version
 - The nodes of a room are gone when the player leaves. What has to last goes into `world.memory`, and `this.key` gives a script a name of its own for that. Saved games can be made from it later.
 - The **camera** can follow the player (`follow`, `smooth`) and stop at the edges (`limits`). After a door it is there at once.
 - In the editor: "New door" on a sheet, "Exit" in a room for a way out without a picture, and "Leads to" for a door that stands in a room. The door on the other side leads back by itself. New names keep doors working.
-- Pictures of all rooms are still loaded at the start.
 
 Measured in Node on the owner's computer, in milliseconds for one update of characters that each have a shape and an animation:
 

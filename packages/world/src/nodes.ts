@@ -49,6 +49,12 @@ export class Node<Signals extends object = object> extends Emitter<Signals> {
     if (value < 0) throw new Error(`"${this.name}" can't have a scale below 0`);
     this.setNumber(Num.scale, value);
   }
+  /** Turned clockwise, in degrees, with everything in it. */
+  get turn(): number { return this.number(Num.turn); }
+  set turn(value) { this.setNumber(Num.turn, value); }
+  /** How much of it can be seen, with everything in it: 1 is all, 0.5 half see-through, 0 nothing. */
+  get alpha(): number { return this.number(Num.alpha); }
+  set alpha(value) { this.setNumber(Num.alpha, Math.min(1, Math.max(0, value))); }
   /** Hides it, with everything in it. Something hidden still blocks and notices. */
   get visible(): boolean { return this.flag(Flag.visible); }
   set visible(value) { this.setFlag(Flag.visible, value); }
@@ -60,19 +66,24 @@ export class Node<Signals extends object = object> extends Emitter<Signals> {
   get worldPosition(): Point {
     let { x, y } = this;
     for (let node = this.above; node; node = node.above) {
-      x = node.x + x * node.scale;
-      y = node.y + y * node.scale;
+      const at = turned({ x: x * node.scale, y: y * node.scale }, node.turn);
+      x = node.x + at.x;
+      y = node.y + at.y;
     }
     return { x, y };
   }
   set worldPosition({ x, y }) {
     const { above } = this, from = above?.worldPosition ?? { x: 0, y: 0 }, size = above?.worldScale ?? 1;
-    this.x = (x - from.x) / size;
-    this.y = (y - from.y) / size;
+    const at = turned({ x: (x - from.x) / size, y: (y - from.y) / size }, -(above?.worldTurn ?? 0));
+    this.x = at.x;
+    this.y = at.y;
   }
 
   /** How many times larger it is than its own size, with the scale of everything it is in. */
   get worldScale(): number { return this.scale * (this.above?.worldScale ?? 1); }
+
+  /** How far it is turned in the world, in degrees. */
+  get worldTurn(): number { return this.turn + (this.above?.worldTurn ?? 0); }
 
   /** What kind of node it is, such as "Sprite". */
   get kind(): string { return Kind[(this.constructor as typeof Node).kind]!; }
@@ -161,6 +172,18 @@ export class Sprite<Signals extends object = object> extends Node<Signals> {
   /** The sheet it shows, by its name in the project, and which cell of it. */
   get sheet(): string | undefined { return this.world.sheets[this.removed ? -1 : this.int(Int.sheet)]; }
   get cell(): number { return this.int(Int.cell); }
+
+  /** Its own width and height, on top of the scale. 1 is as it was drawn, 2 is twice as wide. Below 0 it is mirrored. What is inside it isn't stretched. */
+  get stretchX(): number { return this.number(Num.stretchX); }
+  set stretchX(value) { this.setNumber(Num.stretchX, value); }
+  get stretchY(): number { return this.number(Num.stretchY); }
+  set stretchY(value) { this.setNumber(Num.stretchY, value); }
+  /** A color that the picture is multiplied with, such as "#ff8080". White changes nothing. */
+  get tint(): string { return `#${this.int(Int.tint).toString(16).padStart(6, "0")}`; }
+  set tint(color) {
+    if (!/^#[\da-f]{6}$/i.test(color)) throw new Error(`"${this.name}" can't have the tint ${JSON.stringify(color)}. It has to be like "#ff8080"`);
+    this.setInt(Int.tint, parseInt(color.slice(1), 16));
+  }
 
   /** Shows a sheet, by its name in the project. */
   show(sheet: string, cell = 0): void {
@@ -280,7 +303,7 @@ export class Character extends Node {
     const size = this.parent?.worldScale ?? 1;
     const from = { x: this.x, y: this.y };
     this.world.core.move(this.id, x, y);
-    return { x: (this.x - from.x) * size, y: (this.y - from.y) * size };
+    return turned({ x: (this.x - from.x) * size, y: (this.y - from.y) * size }, this.parent?.worldTurn ?? 0);
   }
 
   /**
@@ -387,5 +410,46 @@ function stay(at: number, from: number, to: number, size: number): number {
   return to - from <= size ? (from + to) / 2 : Math.min(to - size / 2, Math.max(from + size / 2, at));
 }
 
+/** Far away things behind a room, or near ones in front of it, that move less or more than the room when the camera does. It only changes where its pictures are drawn. */
+export class Backdrop extends Node {
+  static override readonly kind = Kind.Backdrop;
+
+  /** How much it moves on the screen: 1 is like the room, 0.5 is half as much and looks further away, 0 always stays, and 2 looks nearer. */
+  get paceX(): number { return this.number(Num.paceX); }
+  set paceX(value) { this.setNumber(Num.paceX, value); }
+  get paceY(): number { return this.number(Num.paceY); }
+  set paceY(value) { this.setNumber(Num.paceY, value); }
+  /** After how much it begins again, so that it never ends, such as clouds. 0 is not at all. */
+  get repeatX(): number { return this.number(Num.repeatX); }
+  set repeatX(value) { this.setRepeat(Num.repeatX, value); }
+  get repeatY(): number { return this.number(Num.repeatY); }
+  set repeatY(value) { this.setRepeat(Num.repeatY, value); }
+
+  private setRepeat(column: Num, value: number): void {
+    if (value < 0) throw new Error(`"${this.name}" can't repeat after ${value}`);
+    this.setNumber(column, value);
+  }
+}
+
+/** A sound that goes on while the room is there, such as wind, a brook, or the music of the room. */
+export class Sound extends Node {
+  static override readonly kind = Kind.Sound;
+  /** Which one, by its name in the project. */
+  sound = "";
+  /** 1 is as loud as the project says. */
+  volume = 1;
+  /** How far away it can be heard. It is loudest where the node is. With 0 it is the same everywhere. */
+  reach = 0;
+  playing = true;
+  /** It is the music of this room. It goes on in the next room, until that has other music. */
+  music = false;
+}
+
+function turned({ x, y }: Point, degrees: number): Point {
+  if (degrees === 0) return { x, y };
+  const angle = (degrees * Math.PI) / 180, across = Math.cos(angle), down = Math.sin(angle);
+  return { x: x * across - y * down, y: x * down + y * across };
+}
+
 /** The kinds a scene file can use. */
-export const kinds = { Node, Sprite, AnimatedSprite, Shape, Solid, Character, Area, Camera };
+export const kinds = { Node, Sprite, AnimatedSprite, Shape, Solid, Character, Area, Camera, Backdrop, Sound };

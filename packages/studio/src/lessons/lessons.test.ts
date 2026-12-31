@@ -546,7 +546,6 @@ describe("the course", () => {
 
   it("never locks anything, and suggests lessons in every book from the start", async () => {
     const progress = await LessonProgress.open({ load: () => ({}), save() {} });
-    expect(course.map(({ id }) => progress.lockedBy(id))).toEqual(course.map(() => undefined));
     expect(progress.suggested()?.id).toBe("E1");
     expect(progress.suggested("2")).toBeDefined();
   });

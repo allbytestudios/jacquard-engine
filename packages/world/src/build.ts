@@ -1,6 +1,6 @@
 // Makes the nodes that a scene file describes.
 import { FileError, list, named, number, object, only, point, text, wholeNumber, yesNo, type NodeFile, type Values } from "./files";
-import { AnimatedSprite, Area, Camera, Character, kinds, Node, Shape, Solid, Sprite, type AnyNode } from "./nodes";
+import { AnimatedSprite, Area, Backdrop, Camera, Character, kinds, Node, Shape, Solid, Sound, Sprite, type AnyNode } from "./nodes";
 import type { AnyScript } from "./script";
 import type { World } from "./world";
 
@@ -90,7 +90,7 @@ function attach(world: World, node: AnyNode, name: string, settings: Values, whe
   if (!known) world.attach(node, script);
 }
 
-const everyNode = ["kind", "scene", "name", "children", "scripts", "x", "y", "scale", "visible", "sorted"];
+const everyNode = ["kind", "scene", "name", "children", "scripts", "uses", "x", "y", "scale", "turn", "alpha", "visible", "sorted"];
 
 function setProperties(world: World, node: AnyNode, file: NodeFile, where: string): void {
   const known = [...everyNode];
@@ -108,12 +108,27 @@ function setProperties(world: World, node: AnyNode, file: NodeFile, where: strin
   };
   const names = (value: unknown, place: string) => list(value, place).map((name) => text(name, place));
 
+  if (file.uses !== undefined) for (const sheet of names(file.uses, `${where}, uses`)) named(world.project.sheets, sheet, "sheet", `${where}, uses`);
   set("x", number, (value) => (node.x = value));
   set("y", number, (value) => (node.y = value));
   set("scale", number, (value) => (node.scale = value));
+  set("turn", number, (value) => (node.turn = value));
+  set("alpha", (value, place) => {
+    const alpha = number(value, place);
+    if (alpha < 0 || alpha > 1) throw new FileError(place, `it has to be from 0 to 1, not ${alpha}`);
+    return alpha;
+  }, (value) => (node.alpha = value));
   set("visible", yesNo, (value) => (node.visible = value));
   set("sorted", yesNo, (value) => (node.sorted = value));
-  if (node instanceof Sprite) set("flipped", yesNo, (value) => (node.flipped = value));
+  if (node instanceof Sprite) {
+    set("flipped", yesNo, (value) => (node.flipped = value));
+    set("stretch", point, ({ x, y }) => ([node.stretchX, node.stretchY] = [x, y]));
+    set("tint", text, (value) => (node.tint = value));
+  }
+  if (node instanceof Backdrop) {
+    set("pace", point, ({ x, y }) => ([node.paceX, node.paceY] = [x, y]));
+    set("repeat", point, ({ x, y }) => ([node.repeatX, node.repeatY] = [x, y]));
+  }
   if (node instanceof AnimatedSprite) {
     set("animations", text, (value) => (node.animations = value));
     set("play", text, (value) => node.play(value));
@@ -131,6 +146,21 @@ function setProperties(world: World, node: AnyNode, file: NodeFile, where: strin
     set("capsule", (value, place) => point(value, place), ({ x, y }) => node.setCapsule(x, y));
     const forms = ["circle", "capsule", "outline", "box"].filter((form) => file[form] !== undefined).length;
     if (forms > 1 || (forms === 0 && file.scene === undefined)) throw new FileError(where, "a Shape needs one of circle, capsule, outline or box");
+  }
+  if (node instanceof Sound) {
+    const notBelow = (value: unknown, place: string) => {
+      if (number(value, place) < 0) throw new FileError(place, "it can't be below 0");
+      return value as number;
+    };
+    set("sound", text, (value) => {
+      world.sound.file(value);
+      node.sound = value;
+    });
+    set("volume", notBelow, (value) => (node.volume = value));
+    set("reach", notBelow, (value) => (node.reach = value));
+    set("playing", yesNo, (value) => (node.playing = value));
+    set("music", yesNo, (value) => (node.music = value));
+    if (file.sound === undefined && file.scene === undefined) throw new FileError(where, "a Sound needs a sound");
   }
   if (node instanceof Solid || node instanceof Area) set("active", yesNo, (value) => (node.active = value));
   if (node instanceof Solid) set("layer", text, (value) => (node.layer = value));

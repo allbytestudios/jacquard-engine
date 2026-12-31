@@ -26,6 +26,15 @@ export interface AnimationFile {
   mirrored?: boolean;
 }
 
+export interface SoundFile {
+  /** Which sound, by its name among those that the game was given. */
+  file: string;
+  /** Which of the player's volumes counts for it. Default `effects`. */
+  group?: "music" | "effects" | "surroundings";
+  /** 1 is as loud as it was recorded. */
+  volume?: number;
+}
+
 export type Values = Record<string, unknown>;
 
 /** A node, with everything in it. With `scene` it is another file, used as a part of this one. */
@@ -36,6 +45,8 @@ export interface NodeFile {
   children?: NodeFile[];
   /** Scripts by name, each with its settings. */
   scripts?: Record<string, Values>;
+  /** Sheets that only its scripts show, so that their pictures are loaded with the room. */
+  uses?: string[];
   [property: string]: unknown;
 }
 
@@ -45,6 +56,7 @@ export interface ProjectFile {
   sheets: Record<string, SheetFile>;
   /** Sets of animations, usually one for each character. */
   animations?: Record<string, Record<string, AnimationFile>>;
+  sounds?: Record<string, SoundFile>;
   scenes: Record<string, NodeFile>;
 }
 

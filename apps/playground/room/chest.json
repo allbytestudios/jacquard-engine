@@ -1,5 +1,6 @@
 {
   "scripts": { "Chest": {} },
+  "uses": ["chest-open"],
   "children": [
     { "kind": "Sprite", "name": "picture", "sheet": "chest" },
     { "kind": "Solid", "children": [{ "kind": "Shape", "box": [50, 20], "y": -10 }] },

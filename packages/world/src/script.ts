@@ -1,5 +1,6 @@
 import { Emitter } from "@jacquard-engine/core";
 import type { AnyNode, Character, Node } from "./nodes";
+import type { Numbers, TweenOptions } from "./tweens";
 import type { World } from "./world";
 
 /**
@@ -26,6 +27,14 @@ export abstract class Script<On extends AnyNode = Node, Signals extends object =
   /** The same, again and again. */
   every(seconds: number, call: () => void): () => void {
     return this.world.timers.every(seconds, call, this);
+  }
+
+  /**
+   * Changes numbers of a node bit by bit, such as `this.tween(this.node, { alpha: 0, y: 20 }, 0.5)`. It goes on by itself in the time of the game, and is cancelled
+   * with its node. Gives a function that cancels it.
+   */
+  tween<Target extends object>(target: Target, to: Numbers<Target>, seconds: number, options?: TweenOptions): () => void {
+    return this.world.tweens.add(this, target, to, seconds, options);
   }
 
   /** Once, when the whole scene is there. */

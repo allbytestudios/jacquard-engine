@@ -16,12 +16,32 @@ export interface ObjectShape {
 }
 
 /** Where a node is, measured from the feet of its object. */
-export interface Spot { x: number; y: number; scale: number }
+export interface Spot {
+  x: number;
+  y: number;
+  scale: number;
+  /** In degrees, if it is turned. */
+  turn?: number;
+  /** How much of it can be seen, if that isn't all. */
+  alpha?: number;
+}
 interface Found { shape: NodeFile; parent: NodeFile; above: NodeFile | undefined; spot: Spot }
 
 export const number = (value: unknown, otherwise: number) => (typeof value === "number" ? value : otherwise);
-export const within = (node: NodeFile, { x, y, scale }: Spot): Spot =>
-  ({ x: x + number(node.x, 0) * scale, y: y + number(node.y, 0) * scale, scale: scale * number(node.scale, 1) });
+export function within(node: NodeFile, { x, y, scale, turn = 0, alpha = 1 }: Spot): Spot {
+  const at = turned([number(node.x, 0) * scale, number(node.y, 0) * scale], turn), angle = turn + number(node.turn, 0), seen = alpha * number(node.alpha, 1);
+  return { x: x + at[0], y: y + at[1], scale: scale * number(node.scale, 1), ...(angle !== 0 && { turn: angle }), ...(seen !== 1 && { alpha: seen }) };
+}
+export function turned([x, y]: Place, degrees = 0): Place {
+  if (degrees === 0) return [x, y];
+  const angle = (degrees * Math.PI) / 180, across = Math.cos(angle), down = Math.sin(angle);
+  return [x * across - y * down, x * down + y * across];
+}
+/** The other way: a place in the room, as something in this spot says it. */
+export function inside([x, y]: Place, spot: Spot): Place {
+  const [ownX, ownY] = turned([x - spot.x, y - spot.y], -(spot.turn ?? 0));
+  return [tidy(ownX / spot.scale), tidy(ownY / spot.scale)];
+}
 /** Hundredths of a pixel are enough, and keep files readable. */
 export const tidy = (value: number) => Math.round(value * 100) / 100;
 
@@ -38,16 +58,25 @@ function findShapes(root: NodeFile): Found[] {
 }
 
 function readForm(shape: NodeFile, spot: Spot): Form {
-  const { x, y, scale } = within(shape, spot);
-  if (Array.isArray(shape.outline)) return { kind: "outline", corners: (shape.outline as Place[]).map(([cx, cy]): Place => [x + cx * scale, y + cy * scale]) };
+  const { x, y, scale, turn } = within(shape, spot);
+  const corner = ([cx, cy]: Place): Place => {
+    const at = turned([cx * scale, cy * scale], turn);
+    return [x + at[0], y + at[1]];
+  };
+  if (Array.isArray(shape.outline)) return { kind: "outline", corners: (shape.outline as Place[]).map(corner) };
+  // A box that is turned can only be shown by its corners.
+  if (turn && Array.isArray(shape.box)) {
+    const [right, bottom] = (shape.box as unknown as number[]).map((size) => size / 2) as [number, number];
+    return { kind: "outline", corners: ([[-right, -bottom], [right, -bottom], [right, bottom], [-right, bottom]] as Place[]).map(corner) };
+  }
   if (Array.isArray(shape.box)) return { kind: "box", x, y, width: (shape.box as number[])[0]! * scale, height: (shape.box as number[])[1]! * scale };
   if (Array.isArray(shape.capsule)) return { kind: "capsule", x, y, width: (shape.capsule as number[])[0]! * scale, height: (shape.capsule as number[])[1]! * scale };
   return { kind: "circle", x, y, radius: number(shape.circle, 1) * scale };
 }
 
 function writeForm(shape: NodeFile, form: Form, spot: Spot): void {
-  for (const key of ["x", "y", "scale", "box", "capsule", "circle", "outline"]) delete shape[key];
-  const own = (x: number, y: number): [number, number] => [tidy((x - spot.x) / spot.scale), tidy((y - spot.y) / spot.scale)];
+  for (const key of ["x", "y", "scale", "turn", "box", "capsule", "circle", "outline"]) delete shape[key];
+  const own = (x: number, y: number) => inside([x, y], spot);
   if (form.kind === "outline") shape.outline = form.corners.map(([x, y]) => own(x, y));
   else {
     const [x, y] = own(form.x, form.y);
@@ -65,33 +94,47 @@ export function shapesOf(project: Project, object: string): ObjectShape[] {
   }));
 }
 
-export interface ObjectPicture extends Spot { sheet: string; cell: number; mirrored: boolean }
+export interface ObjectPicture extends Spot {
+  sheet: string;
+  cell: number;
+  mirrored: boolean;
+  /** Its own width and height, on top of the scale. */
+  stretch?: Place;
+  tint?: string;
+}
+
+/** What a node shows, if it is a picture. An animation shows its first frame. */
+export function shownBy({ files }: Project, node: NodeFile): Pick<ObjectPicture, "sheet" | "cell" | "mirrored" | "stretch" | "tint"> | undefined {
+  const flipped = node.flipped === true, look = { ...(Array.isArray(node.stretch) && { stretch: node.stretch as unknown as Place }), ...(typeof node.tint === "string" && { tint: node.tint }) };
+  if (node.kind === "Sprite") return { sheet: String(node.sheet), cell: number(node.cell, 0), mirrored: flipped, ...look };
+  if (node.kind !== "AnimatedSprite") return undefined;
+  const set = files.animations?.[String(node.animations)] ?? {};
+  const animation = set[String(node.play)] ?? Object.entries(set).find(([name]) => name.endsWith("-down"))?.[1] ?? Object.values(set)[0];
+  const frame = animation?.frames?.[0] ?? 0;
+  return animation && { sheet: animation.sheet, cell: typeof frame === "number" ? frame : frame.cell, mirrored: flipped !== (animation.mirrored ?? false), ...look };
+}
 
 /** The pictures in an object, from back to front. An animation shows its first frame. */
-export function picturesOf({ files }: Project, object: string): ObjectPicture[] {
+export function picturesOf(project: Project, object: string): ObjectPicture[] {
   const found: ObjectPicture[] = [];
   const look = (node: NodeFile, spot: Spot) => {
-    const flipped = node.flipped === true;
-    if (node.kind === "Sprite") found.push({ ...spot, sheet: String(node.sheet), cell: number(node.cell, 0), mirrored: flipped });
-    if (node.kind === "AnimatedSprite") {
-      const set = files.animations?.[String(node.animations)] ?? {};
-      const animation = set[String(node.play)] ?? Object.entries(set).find(([name]) => name.endsWith("-down"))?.[1] ?? Object.values(set)[0];
-      const frame = animation?.frames?.[0] ?? 0;
-      if (animation) found.push({ ...spot, sheet: animation.sheet, cell: typeof frame === "number" ? frame : frame.cell, mirrored: flipped !== (animation.mirrored ?? false) });
-    }
+    const shown = shownBy(project, node);
+    if (shown) found.push({ ...spot, ...shown });
     for (const child of node.children ?? []) if (child.visible !== false) look(child, within(child, spot));
   };
-  look(files.scenes[object]!, { x: 0, y: 0, scale: 1 });
+  look(project.files.scenes[object]!, { x: 0, y: 0, scale: 1 });
   return found;
 }
 
 /** The box around what can be seen of the pictures, measured from the feet of the object. Undefined if it has none. */
 export function visiblePart(pictures: readonly (ObjectPicture & { cut: SheetFile; pixels: Pixels })[]): Bounds | undefined {
   if (pictures.length === 0) return undefined;
-  const boxes = pictures.map(({ x, y, scale, cell, mirrored, cut, pixels }) => {
+  const boxes = pictures.map(({ x, y, scale, turn, stretch: [wide, high] = [1, 1], cell, mirrored, cut, pixels }) => {
     const { left, top, right, bottom } = filledPart(pixels, cut, cell);
     const [from, to] = mirrored ? [-right, -left] : [left, right];
-    return { left: x + from * scale, top: y + top * scale, right: x + to * scale, bottom: y + bottom * scale };
+    const corners = [[from, top], [to, top], [to, bottom], [from, bottom]].map(([cx, cy]) => turned([cx! * scale * wide, cy! * scale * high], turn));
+    const xs = corners.map(([cx]) => x + cx), ys = corners.map(([, cy]) => y + cy);
+    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
   });
   return around(boxes);
 }

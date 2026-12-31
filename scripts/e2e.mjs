@@ -1858,7 +1858,14 @@ async function walksInARoom() {
     return during;
   };
   const start = await walker();
-  const right = await hold(["ArrowRight"], 400);
+  // Not for a fixed time: on a busy computer he would reach the table.
+  await page.keyboard.down("ArrowRight");
+  const right = await (await page.waitForFunction((from) => {
+    const { x, y, scripts, children: [body] } = window.room.world.root.find("things/player");
+    return x > from + 20 && { x, y, facing: scripts[0].facing, moving: body.animation.startsWith("walk") };
+  }, start.x)).jsonValue();
+  await page.keyboard.up("ArrowRight");
+  await page.waitForTimeout(100);
   assert.ok(right.x > start.x + 20 && right.y === start.y, "walks right");
   assert.deepEqual([right.facing, right.moving], ["right", true]);
   assert.equal((await walker()).moving, false, "stops when the key is let go");
@@ -1900,6 +1907,27 @@ async function walksInARoom() {
   assert.deepEqual([outside.room, outside.fade], ["yard", 0]);
   assert.ok(Math.abs(outside.player.x) < 1 && outside.player.y < -135, `stands at the house: ${outside.player.x}, ${outside.player.y}`);
   await shot("yard");
+  // The pictures of the room aren't kept, those of the yard are there, and the water can be heard.
+  assert.deepEqual(await page.evaluate(() => {
+    const { world, audio } = window.room;
+    return { needed: ["floor", "grass", "cloud", "chest-open"].map((name) => world.sheetsNeeded.has(name)), context: audio.context.state,
+      playing: [...audio.loops.values()].map(({ name, playing }) => [name, playing !== undefined]) };
+  }), { needed: [false, true, true, true], context: "running", playing: [["water", true]] });
+  const loudness = () => page.evaluate(async () => {
+    const { audio } = window.room, meter = audio.context.createAnalyser(), data = new Float32Array(meter.fftSize);
+    audio.master.connect(meter);
+    let most = 0;
+    for (let i = 0; i < 10; i++) {
+      await new Promise((done) => setTimeout(done, 30));
+      meter.getFloatTimeDomainData(data);
+      most = Math.max(most, ...data.map(Math.abs));
+    }
+    return most;
+  });
+  assert.ok(await loudness() > 0.001, "the water makes a sound");
+  await page.evaluate(() => window.room.audio.setVolume("surroundings", 0));
+  await page.waitForTimeout(200);
+  assert.ok(await loudness() < 0.0005, "its volume can be turned down");
   await hold(["KeyS", "KeyD"], 1500);
   await page.waitForTimeout(1500);
   const further = await place();

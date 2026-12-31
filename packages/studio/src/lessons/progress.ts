@@ -139,15 +139,6 @@ export class LessonProgress {
     return open.find(({ id }) => this.status(id) === "in progress") ?? open[0];
   }
 
-  /** Nothing locks a book anymore. These two are only here until the website no longer asks. */
-  lockedBy(_bookId: string): Milestone | undefined {
-    return undefined;
-  }
-
-  isUnlocked(_bookId: string): boolean {
-    return true;
-  }
-
   isMilestoneDone(id: string): boolean {
     return this.topics[`milestone:${id}`]?.tasks.done === true;
   }

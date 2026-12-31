@@ -5,7 +5,7 @@ import { element } from "@jacquard-engine/studio/src/ui";
 import { Area, showGame, Walk, type AnyNode, type GameOptions, type GameView, type ProjectFile } from "@jacquard-engine/world";
 import { switchField } from "./fields";
 import { Door } from "./starter/door";
-import type { ObjectShape } from "./objects";
+import { turned, type ObjectShape } from "./objects";
 import { COLORS, paintShape } from "./paint-shapes";
 
 export interface GameDialog {
@@ -90,8 +90,11 @@ export async function playInDialog(parent: HTMLElement, options: GameDialog): Pr
     if (!showShapes) return;
     const { camera } = opened.world, zoom = camera?.zoom ?? 1, middle = camera?.center ?? { x: 0, y: 0 };
     for (const { path, shapes, node } of nodes) {
-      const { x, y } = node.worldPosition, scale = node.worldScale;
-      const at = (px: number, py: number) => [screen.width / 2 + (x + px * scale - middle.x) * zoom, screen.height / 2 + (y + py * scale - middle.y) * zoom] as const;
+      const { x, y } = node.worldPosition, scale = node.worldScale, turn = node.worldTurn;
+      const at = (px: number, py: number) => {
+        const [ax, ay] = turned([px * scale, py * scale], turn);
+        return [screen.width / 2 + (x + ax - middle.x) * zoom, screen.height / 2 + (y + ay - middle.y) * zoom] as const;
+      };
       for (const { form, purpose, name } of shapes) paintShape(context, form, COLORS[purpose], at, zoom * scale, purpose === "area" && inside.has(areaName(path, name)));
     }
   };

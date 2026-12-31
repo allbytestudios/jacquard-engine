@@ -1,13 +1,23 @@
 // Where everything is in the core's memory. The core and the TypeScript side both use this file, so they can't disagree.
 // Each node is one row in two tables: `Num` has its numbers with decimals and `Int` its whole numbers.
 
-export enum Kind { None, Node, Sprite, AnimatedSprite, Shape, Solid, Character, Area, Camera }
+export enum Kind { None, Node, Sprite, AnimatedSprite, Shape, Solid, Character, Area, Camera, Backdrop, Sound }
 
 export enum Num {
   /** Measured from the parent. */
   x, y, scale,
+  /** Turned clockwise, in degrees. */
+  turn,
+  /** How much of it can be seen, from 0 to 1. It counts for everything inside it too. */
+  alpha,
+  /** A picture's own width and height, on top of the scale. Nothing else is stretched, so a round shape stays round. */
+  stretchX, stretchY,
   /** Measured in the world. */
-  worldX, worldY, worldScale,
+  worldX, worldY, worldScale, worldTurn, worldAlpha,
+  /** One step to the right inside this node is this far to the right and down in the world. */
+  acrossX, acrossY,
+  /** For a backdrop: how much it moves when the camera does (1 is like everything else, 0 stays on the screen), and after how much it repeats, or 0. */
+  paceX, paceY, repeatX, repeatY,
   /** The radius of a round shape, in its own size. With corners it is how far the shape reaches around their lines: a capsule is one line with a radius. */
   radius,
   /** The box around a shape, in the world. */
@@ -24,6 +34,8 @@ export enum Int {
   parent, first, last, before, after,
   /** What a sprite shows: a sheet, one cell of it, and the animation that picks the cell, or -1. */
   sheet, cell, animation,
+  /** A color that a picture is multiplied with, as 0xRRGGBB. */
+  tint,
   /** Which frame of the animation is showing, counted from 0. On the way back of a back-and-forth it counts on. */
   frame,
   /** The corners of an outline: the first one in the table of points, and how many. */
@@ -46,7 +58,7 @@ export enum Flag {
 }
 
 /** One row for each picture to draw, in drawing order. */
-export enum Draw { sheet, cell, x, y, scaleX, scaleY, size }
+export enum Draw { sheet, cell, x, y, scaleX, scaleY, turn, alpha, tint, size }
 
 /** How looking for a way went. `stuck`: the character already stands in something. `occupied`: it can't stand at the goal. `closed`: nothing leads there. `large`: too much to look at. */
 export enum Found { way, stuck, occupied, closed, large }

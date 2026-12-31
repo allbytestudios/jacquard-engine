@@ -3,9 +3,12 @@ import { Core, Happened } from "@jacquard-engine/wasm";
 import { buildNode, buildScene, changeNode } from "./build";
 import { Controls, type Keys } from "./controls";
 import { FileError, list, named, number, object, only, text, wholeNumber, yesNo, type AnimationFile, type ProjectFile, type SheetFile } from "./files";
-import { AnimatedSprite, Area, Camera, Character, Node, type AnyNode } from "./nodes";
+import { AnimatedSprite, Area, Camera, Character, Node, Sound, type AnyNode } from "./nodes";
 import type { AnyScript, Scripts } from "./script";
 import { lookOf, plain, type Change as FromOutside, type Plain, type Recording } from "./recording";
+import { Sounds } from "./sounds";
+import { sheetsIn } from "./needs";
+import { Tweens } from "./tweens";
 import { Walk } from "./walk";
 
 export type { Keys } from "./controls";
@@ -49,12 +52,17 @@ export class World extends Emitter<{ room: string; differs: number }> {
   readonly random: Random;
   /** For the scripts: see `Script.after`. */
   readonly timers = new Timers();
+  /** For the scripts: see `Script.tween`. */
+  readonly tweens = new Tweens();
+  /** What there is to hear, and how to play a sound. */
+  readonly sound: Sounds;
   private count = 0;
   private readonly controls: Controls;
   private readonly begun: Pick<Recording, "start" | "seed" | "memory">;
   private readonly marks: Recording["marks"] = [];
   private seconds = 0;
   private inStep = false;
+  private drawn = false;
   private different: number | undefined;
   /** Which keys are held down, and a `press` when one goes down. A press waits for the next step, so it always belongs to one. */
   readonly keys: Keys;
@@ -85,8 +93,10 @@ export class World extends Emitter<{ room: string; differs: number }> {
     this.sheets = Object.keys(object(this.project.sheets, "sheets"));
     for (const name of this.sheets) checkSheet(this.project.sheets[name]!, `sheet ${name}`);
     for (const [set, animations] of Object.entries(this.project.animations ?? {})) this.readAnimations(set, animations);
+    this.sound = new Sounds(this);
     this.current = options.start;
     this.top = buildScene(this, options.start, this);
+    this.startMusic();
     this.startScripts();
     // Finds out who is where and what to draw, before any time has passed.
     this.finish(0);
@@ -183,8 +193,9 @@ export class World extends Emitter<{ room: string; differs: number }> {
 
   private advance(dt: number, pressed: readonly string[]): void {
     if (this.next) {
-      this.dark = Math.min(1, this.dark + dt / FADE);
+      // It is dark for one step before the other room is there, so that whoever shows the game can wait then until it has the pictures.
       if (this.dark === 1) this.change(this.next);
+      else this.dark = Math.min(1, this.dark + dt / FADE);
       return;
     }
     this.dark = Math.max(0, this.dark - dt / FADE);
@@ -192,9 +203,34 @@ export class World extends Emitter<{ room: string; differs: number }> {
     this.startScripts();
     for (const action of pressed) if (!this.next) this.controls.emit("press", action);
     this.timers.advance(dt);
+    this.tweens.advance(dt);
     // A script may remove nodes that come later.
     for (const script of [...this.running]) if (!script.node.removed) script.update(dt);
     this.finish(dt);
+  }
+
+  /** What the camera sees after the last step, from back to front. It is only worked out when someone asks. */
+  get drawing(): { rows: Float64Array; count: number } {
+    if (!this.drawn) {
+      const { camera, screen: { width, height } } = this, zoom = camera?.zoom ?? 1, { x, y } = camera?.center ?? { x: width / 2, y: height / 2 };
+      this.core.draw(this.root.id, x, y, width / zoom, height / zoom);
+      this.drawn = true;
+    }
+    return this.core.drawing;
+  }
+
+  /** The sheets that this room can show, or while the room changes, the next one. Whoever draws the game needs their pictures. */
+  get sheetsNeeded(): Set<string> {
+    const { next, project } = this, found = sheetsIn(project, { scene: next?.scene ?? this.current });
+    // Whoever comes along from another room, and what scripts have added.
+    if (next?.who?.file) sheetsIn(project, next.who.file, found);
+    if (!next) for (const { file } of this.nodes.values()) if (file) sheetsIn(project, file, found);
+    return found;
+  }
+
+  /** For the sounds: all nodes that are one. */
+  get soundNodes(): Sound[] {
+    return [...this.nodes.values()].filter((node) => node instanceof Sound);
   }
 
   /** The first camera in the world. */
@@ -238,7 +274,11 @@ export class World extends Emitter<{ room: string; differs: number }> {
     const started = node.scripts.filter((script) => this.running.includes(script));
     this.running = this.running.filter((script) => !started.includes(script));
     this.starting = this.starting.filter((script) => !node.scripts.includes(script));
-    for (const script of node.scripts) this.timers.cancel(script);
+    this.tweens.cancel(node);
+    for (const script of node.scripts) {
+      this.timers.cancel(script);
+      this.tweens.cancel(script);
+    }
     for (const script of started) {
       script.removed();
       script.clear();
@@ -275,7 +315,7 @@ export class World extends Emitter<{ room: string; differs: number }> {
   }
 
   private looks(): number {
-    return lookOf(this.current, this.core, [...this.nodes.values()].filter((node) => node instanceof Character), this.random);
+    return lookOf(this.current, this.drawing, [...this.nodes.values()].filter((node) => node instanceof Character), this.random);
   }
 
   private carryOut(change: FromOutside): void {
@@ -309,6 +349,7 @@ export class World extends Emitter<{ room: string; differs: number }> {
     this.top = top;
     old.remove();
     this.current = scene;
+    this.startMusic();
     this.startScripts();
     this.finish(0);
     this.emit("room", scene);
@@ -332,6 +373,12 @@ export class World extends Emitter<{ room: string; differs: number }> {
     if (who instanceof Area) {
       if ((area.areas as Set<Area>).delete(who)) area.emit("areaLeave", who);
     } else if ((area.visitors as Set<Character>).delete(who)) area.emit("leave", who);
+  }
+
+  /** A room without music of its own keeps what was playing. */
+  private startMusic(): void {
+    const node = this.soundNodes.find(({ music, playing }) => music && playing);
+    if (node) this.sound.playMusic(node.sound, { volume: node.volume });
   }
 
   private startScripts(): void {
@@ -365,6 +412,7 @@ export class World extends Emitter<{ room: string; differs: number }> {
       }
     }
     this.camera?.look(dt, this.player?.worldPosition, this.screen);
+    this.drawn = false;
   }
 
   private readAnimations(set: string, files: Record<string, AnimationFile>): void {

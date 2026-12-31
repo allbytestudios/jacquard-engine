@@ -1,7 +1,7 @@
 /** A picture as SVG markup (which must have a width and height) or a URL. */
 export type ImageSource = { svg: string } | { url: string };
-/** Mono audio samples from -1 to 1, or an encoded file such as MP3 or WAV. */
-export type SoundSource = { samples: Float32Array; sampleRate: number } | { file: ArrayBuffer };
+/** Mono audio samples from -1 to 1, an encoded file such as MP3 or WAV, or where to download one. */
+export type SoundSource = { samples: Float32Array; sampleRate: number } | { file: ArrayBuffer } | { url: string };
 
 export interface AssetManifest {
   images: Record<string, ImageSource>;
@@ -11,18 +11,41 @@ export interface AssetManifest {
 /** Looks up a game's graphics and sounds by name, so replacements can slot in without changing the game. */
 export class AssetLibrary {
   private readonly images = new Map<string, HTMLCanvasElement>();
+  private readonly loading = new Map<string, Promise<HTMLCanvasElement>>();
 
-  private constructor(private readonly manifest: AssetManifest) {}
+  /** Loads nothing yet. Use `load` for all pictures at once, or `fetch` for one at a time. `scale` is explained there. */
+  constructor(private readonly manifest: AssetManifest, private readonly scale: number | ((name: string) => number) = 2) {}
 
   /** `scale` draws the pictures larger than their stated size, to stay sharp on high-density screens. It can differ for each picture. */
   static async load(manifest: AssetManifest, scale: number | ((name: string) => number) = 2): Promise<AssetLibrary> {
-    const library = new AssetLibrary(manifest);
-    await Promise.all(
-      Object.entries(manifest.images).map(async ([name, source]) => {
-        library.images.set(name, await decodeImage(name, source, typeof scale === "number" ? scale : scale(name)));
-      }),
-    );
+    const library = new AssetLibrary(manifest, scale);
+    await Promise.all(Object.keys(manifest.images).map((name) => library.fetch(name)));
     return library;
+  }
+
+  /** Loads one picture, if it isn't there yet. */
+  fetch(name: string): Promise<HTMLCanvasElement> {
+    let loading = this.loading.get(name);
+    if (!loading) {
+      const source = this.manifest.images[name], { scale } = this;
+      if (!source) return Promise.reject(new Error(`No image named "${name}"`));
+      loading = decodeImage(name, source, typeof scale === "number" ? scale : scale(name));
+      this.loading.set(name, loading);
+      const mine = loading;
+      // One that was let go meanwhile isn't kept, and one that failed can be tried again.
+      mine.then((image) => { if (this.loading.get(name) === mine) this.images.set(name, image); },
+        () => { if (this.loading.get(name) === mine) this.loading.delete(name); });
+    }
+    return loading;
+  }
+
+  /** Lets go of a picture, so that its memory can be used for something else. */
+  release(name: string): void {
+    const image = this.images.get(name);
+    this.images.delete(name);
+    this.loading.delete(name);
+    // Browsers can keep the pixels of a canvas for a long time after nobody uses it any more.
+    if (image) image.width = image.height = 0;
   }
 
   image(name: string): HTMLCanvasElement {

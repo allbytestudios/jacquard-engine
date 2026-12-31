@@ -220,12 +220,13 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
       return link;
     };
     list.replaceChildren(item("Camera", Video, { kind: "camera", index: 0 }),
-      ...allPictures.map(({ sheet, front: over }, index) => item(over ? `${sheet} (in front)` : sheet, ImageIcon, { kind: "picture", index })),
+      ...allPictures.map(({ sheet, front: over, hidden }, index) => item(`${sheet}${over ? " (in front)" : ""}${hidden ? " (hidden)" : ""}`, ImageIcon, { kind: "picture", index })),
       ...allShapes.map((shape, index) => item(shapeLabel(shape, "Wall"), signs[shape.purpose], { kind: "shape", index }, `jq-purpose-${shape.purpose}`)),
       ...allThings.map(({ name, object }, index) => item(name, isDoor(shared.project, object) ? DoorClosed : Shapes, { kind: "thing", index })));
     showChosen();
     view.show({
-      drawn: drawingOrder(shared.project, room).map((one) => {
+      // Something hidden is only shown while it is chosen.
+      drawn: drawingOrder(shared.project, room).filter((one) => one.kind === "thing" || !allPictures[one.index]!.hidden || isSame(one, chosen)).map((one) => {
         if (one.kind === "picture") return { item: one, x: allPictures[one.index]!.x, y: allPictures[one.index]!.y, pictures: opened(shared, [allPictures[one.index]!]), shapes: [] };
         const thing = allThings[one.index]!;
         return { item: one, x: thing.x, y: thing.y, pictures: opened(shared, picturesOfThing(shared.project, thing)),

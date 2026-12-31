@@ -61,10 +61,65 @@ describe("KeyInput", () => {
     expect(pressed).toEqual(["down"]);
   });
 
-  it("lets go of everything when the window loses focus", () => {
+  it("lets go of everything when the window loses focus or a menu opens", () => {
     const { keys, send } = setup();
-    send("keydown", "KeyS");
-    send("blur");
-    expect(keys.isDown("down")).toBe(false);
+    for (const what of ["blur", "contextmenu", "visibilitychange"]) {
+      send("keydown", "KeyS");
+      expect(keys.isDown("down")).toBe(true);
+      send(what);
+      expect(keys.isDown("down")).toBe(false);
+    }
+  });
+
+  describe("with the mouse", () => {
+    const mouse = (browserMenu?: boolean, run = ["ShiftLeft", "MouseRight"]) => {
+      const page = new EventTarget(), picture = new EventTarget();
+      const keys = new KeyInput(page, { run, down: ["KeyS"] });
+      keys.watchMouse(picture, browserMenu);
+      const send = (type: string, more = {}, on = picture) => {
+        const event = Object.assign(new Event(type, { cancelable: true }), more);
+        on.dispatchEvent(event);
+        // As in a page, where the picture is inside the window.
+        if (on === picture) page.dispatchEvent(event);
+        return event;
+      };
+      return { keys, page, send };
+    };
+
+    it("holds a button that went down on the picture, also when it is let go elsewhere", () => {
+      const { keys, page, send } = mouse();
+      send("mousedown", { button: 2 }, page);
+      expect(keys.isDown("run")).toBe(false);
+      send("mousedown", { button: 0 });
+      expect(keys.isDown("run")).toBe(false);
+      send("mousedown", { button: 2 });
+      expect(keys.isDown("run")).toBe(true);
+      send("mouseup", { button: 2 }, page);
+      expect(keys.isDown("run")).toBe(false);
+    });
+
+    it("keeps the browser's menu closed when the game uses the right button, or wants that", () => {
+      const { keys, send } = mouse();
+      send("keydown", { code: "KeyS" });
+      send("mousedown", { button: 2 });
+      expect(send("contextmenu").defaultPrevented).toBe(true);
+      expect([keys.isDown("run"), keys.isDown("down")]).toEqual([true, true]);
+      expect(mouse(undefined, ["ShiftLeft"]).send("contextmenu").defaultPrevented).toBe(false);
+      expect(mouse(false, ["ShiftLeft"]).send("contextmenu").defaultPrevented).toBe(true);
+      expect(mouse(true).send("contextmenu").defaultPrevented).toBe(false);
+    });
+
+    it("stops watching", () => {
+      const { keys, send } = mouse();
+      keys.destroy();
+      send("mousedown", { button: 2 });
+      expect(keys.isDown("run")).toBe(false);
+      expect(send("contextmenu").defaultPrevented).toBe(false);
+    });
+  });
+
+  it("has nothing held for something without a key", () => {
+    const { keys } = setup();
+    expect(keys.isDown("fly" as "up")).toBe(false);
   });
 });

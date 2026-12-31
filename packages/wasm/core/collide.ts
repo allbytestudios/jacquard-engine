@@ -1,6 +1,6 @@
 // Characters that walk into solids, and areas that notice characters and other areas. Of a character only the circle at its feet counts.
 import { Flag, Happened, Int, Kind, Num } from "./layout";
-import { capacity, has, int, num, place, points, setNum, used } from "./nodes";
+import { capacity, has, int, num, place, placed, setNum, used } from "./nodes";
 import { report } from "./events";
 
 export const TOUCHING = 1e-6;
@@ -107,8 +107,7 @@ function pushOut(radius: f64, mask: i32): bool {
       // The lines of an outline block from both sides, so it can be a room to stay inside or a thing to walk around.
       for (let corner = start; corner < end; corner++) {
         const next = corner + 1 < end ? corner + 1 : start;
-        nearestOnLine(atX, atY, x + unchecked(points[corner * 2]) * scale, y + unchecked(points[corner * 2 + 1]) * scale,
-          x + unchecked(points[next * 2]) * scale, y + unchecked(points[next * 2 + 1]) * scale);
+        nearestOnLine(atX, atY, unchecked(placed[corner * 2]), unchecked(placed[corner * 2 + 1]), unchecked(placed[next * 2]), unchecked(placed[next * 2 + 1]));
         const moved = push(nearX, nearY, radius + num(wall, Num.radius) * scale);
         if (moved < 0) return false;
         if (moved > 0) clear = false;
@@ -161,8 +160,11 @@ export function move(character: i32, dx: f64, dy: f64): void {
     dx = atX - fromX;
     dy = atY - fromY;
   }
-  setNum(character, Num.x, num(character, Num.x) + dx / size);
-  setNum(character, Num.y, num(character, Num.y) + dy / size);
+  // From the world back into what it is in.
+  const acrossX: f64 = parent < 0 ? 1 : num(parent, Num.acrossX), acrossY: f64 = parent < 0 ? 0 : num(parent, Num.acrossY);
+  const x = acrossY == 0 ? dx / size : (dx * acrossX + dy * acrossY) / (size * size), y = acrossY == 0 ? dy / size : (dy * acrossX - dx * acrossY) / (size * size);
+  setNum(character, Num.x, num(character, Num.x) + x);
+  setNum(character, Num.y, num(character, Num.y) + y);
   place(character);
 }
 
@@ -177,8 +179,7 @@ function touches(shape: i32, x: f64, y: f64, radius: f64): bool {
   const start = int(shape, Int.points);
   let last = start + count - 1, inside = false;
   for (let corner = start; corner < start + count; corner++) {
-    const ax = sx + points[last * 2] * scale, ay = sy + points[last * 2 + 1] * scale;
-    const bx = sx + points[corner * 2] * scale, by = sy + points[corner * 2 + 1] * scale;
+    const ax = placed[last * 2], ay = placed[last * 2 + 1], bx = placed[corner * 2], by = placed[corner * 2 + 1];
     nearestOnLine(x, y, ax, ay, bx, by);
     if (closer(x - nearX, y - nearY, radius)) return true;
     // Counts how many lines are crossed on the way to the far right: an odd number means it's inside.
@@ -200,11 +201,11 @@ let cornersB = new Array<f64>();
 let cuts = new Array<f64>();
 
 function readCorners(shape: i32, to: Array<f64>): void {
-  const x = num(shape, Num.worldX), y = num(shape, Num.worldY), scale = num(shape, Num.worldScale), start = int(shape, Int.points);
+  const start = int(shape, Int.points);
   to.length = 0;
   for (let i = start; i < start + int(shape, Int.count); i++) {
-    to.push(x + points[i * 2] * scale);
-    to.push(y + points[i * 2 + 1] * scale);
+    to.push(placed[i * 2]);
+    to.push(placed[i * 2 + 1]);
   }
 }
 

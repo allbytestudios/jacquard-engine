@@ -1,4 +1,5 @@
 import type { AssetManifest } from "@jacquard-engine/assets";
+import { synthesize } from "@jacquard-engine/audio";
 import { Door } from "@jacquard-engine/editor/src/starter/door";
 import { showGame, Walk, World, type GameView, type ProjectFile } from "@jacquard-engine/world";
 import chest from "./room/chest.json";
@@ -45,15 +46,19 @@ const images: AssetManifest["images"] = {
   door: svg(44, 56, `<rect width="44" height="56" fill="#1a2438"/><path d="M0 0l12 5v51H0z" fill="#8a5a34"/>`),
   grass: svg(1200, 900, `<defs><pattern id="tufts" width="80" height="60" patternUnits="userSpaceOnUse"><path d="M10 20l3-7 3 7M50 46l3-7 3 7" stroke="#4f7a45" fill="none" stroke-width="2"/></pattern></defs>
     <rect width="1200" height="900" fill="#5f8f52"/><rect width="1200" height="900" fill="url(#tufts)"/><path d="M570 300h60v300h570v60H570z" fill="#c2a878"/>`),
+  cloud: svg(200, 90, `<path d="M30 80a28 28 0 0 1 5-55 40 40 0 0 1 72-8 32 32 0 0 1 48 22 21 21 0 0 1 10 41z" fill="#fff"/>`),
   house: svg(300, 200, `<rect y="70" width="300" height="130" fill="#d8c7a3"/><path d="M-10 80L40 0h220l50 80z" fill="#9c4a38"/><rect x="40" y="105" width="50" height="45" fill="#7fb0d6"/><rect x="210" y="105" width="50" height="45" fill="#7fb0d6"/>`),
 };
+/** Many soft, short notes, so that it sounds a little like water. */
+const water = synthesize(Array.from({ length: 120 }, (_, i) => ({ pitch: 70 + ((i * 37) % 23), start: (i / 120) * 4, length: 0.12, volume: 0.08 })), 4, 22050, true);
+const sounds: AssetManifest["sounds"] = { water: { samples: water, sampleRate: 22050 } };
 const project = { ...files, scenes: { room, yard, player, table, chest, door } } as unknown as ProjectFile;
 
 const scripts = { Walk, Chest, Door };
 
 export async function mountRoom(host: HTMLElement): Promise<GameView> {
   const view = await showGame(host, {
-    project, images, start: "room", scripts, screen: { width: 800, height: 600, background: "#0d1628" },
+    project, images, sounds, start: "room", scripts, screen: { width: 800, height: 600, background: "#0d1628" },
     label: "A room. Walk with the arrow keys or W, A, S and D. Use things with E.",
   });
   // For the browser checks.

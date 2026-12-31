@@ -3,8 +3,9 @@ import { Flag, Int, Kind, Num } from "./layout";
 
 export let numbers = new StaticArray<f64>(0);
 export let whole = new StaticArray<i32>(0);
-/** The corners of all outlines, x and y by turns. */
+/** The corners of all outlines, x and y by turns: as they were given, and where they are in the world. */
 export let points = new StaticArray<f64>(0);
+export let placed = new StaticArray<f64>(0);
 let pointsUsed = 0;
 
 /** How many rows have ever been used. Rows of removed nodes in between are used again. */
@@ -46,8 +47,11 @@ export function create(kind: i32): i32 {
   setInt(node, Int.cell, 0);
   setInt(node, Int.kind, kind);
   setInt(node, Int.flags, Flag.visible | Flag.active | Flag.changed);
-  setNum(node, Num.scale, 1);
-  setNum(node, Num.worldScale, 1);
+  for (let i: i32 = Num.scale; i <= Num.stretchY; i++) if (i != Num.turn) setNum(node, i, 1);
+  for (let i: i32 = Num.worldScale; i <= Num.acrossX; i++) if (i != Num.worldTurn) setNum(node, i, 1);
+  setNum(node, Num.paceX, 1);
+  setNum(node, Num.paceY, 1);
+  setInt(node, Int.tint, 0xffffff);
   setNum(node, Num.speed, 1);
   return node;
 }
@@ -88,16 +92,20 @@ export function reserve(node: i32, count: i32): i32 {
     // Leaves out the corners of removed shapes.
     let live = 0;
     for (let i = 0; i < used; i++) if (int(i, Int.kind) == Kind.Shape) live += int(i, Int.count);
-    const kept = new StaticArray<f64>(max(64, (live + count) * 2) * 2);
+    const kept = new StaticArray<f64>(max(64, (live + count) * 2) * 2), keptPlaced = new StaticArray<f64>(kept.length);
     let at = 0;
     for (let i = 0; i < used; i++) {
       if (int(i, Int.kind) != Kind.Shape) continue;
       const from = int(i, Int.points), corners = int(i, Int.count);
-      for (let j = 0; j < corners * 2; j++) kept[at * 2 + j] = points[from * 2 + j];
+      for (let j = 0; j < corners * 2; j++) {
+        kept[at * 2 + j] = points[from * 2 + j];
+        keptPlaced[at * 2 + j] = placed[from * 2 + j];
+      }
       setInt(i, Int.points, at);
       at += corners;
     }
     points = kept;
+    placed = keptPlaced;
     pointsUsed = at;
   }
   const start = pointsUsed;
@@ -111,32 +119,44 @@ export function reserve(node: i32, count: i32): i32 {
 /** Works out where a node and everything in it is in the world. */
 export function place(node: i32): void {
   const parent = int(node, Int.parent);
-  let x = num(node, Num.x), y = num(node, Num.y), scale = num(node, Num.scale);
+  let x = num(node, Num.x), y = num(node, Num.y), scale = num(node, Num.scale), turn = num(node, Num.turn), alpha = num(node, Num.alpha);
   if (parent >= 0) {
-    const size = num(parent, Num.worldScale);
-    x = num(parent, Num.worldX) + x * size;
-    y = num(parent, Num.worldY) + y * size;
-    scale *= size;
+    const acrossX = num(parent, Num.acrossX), acrossY = num(parent, Num.acrossY), px = x;
+    x = num(parent, Num.worldX) + px * acrossX - y * acrossY;
+    y = num(parent, Num.worldY) + px * acrossY + y * acrossX;
+    scale *= num(parent, Num.worldScale);
+    turn += num(parent, Num.worldTurn);
+    alpha *= num(parent, Num.worldAlpha);
   }
-  const moved = x != num(node, Num.worldX) || y != num(node, Num.worldY) || scale != num(node, Num.worldScale);
-  setNum(node, Num.worldX, x);
-  setNum(node, Num.worldY, y);
-  setNum(node, Num.worldScale, scale);
+  const moved = x != num(node, Num.worldX) || y != num(node, Num.worldY) || scale != num(node, Num.worldScale) || turn != num(node, Num.worldTurn);
+  setNum(node, Num.worldAlpha, alpha);
+  if (moved) {
+    setNum(node, Num.worldX, x);
+    setNum(node, Num.worldY, y);
+    setNum(node, Num.worldScale, scale);
+    setNum(node, Num.worldTurn, turn);
+    const angle = turn * (Math.PI / 180);
+    setNum(node, Num.acrossX, turn == 0 ? scale : Math.cos(angle) * scale);
+    setNum(node, Num.acrossY, turn == 0 ? 0 : Math.sin(angle) * scale);
+  }
   if (int(node, Int.kind) == Kind.Shape && (moved || has(node, Flag.changed))) measure(node);
   for (let child = int(node, Int.first); child >= 0; child = int(child, Int.after)) place(child);
 }
 
-/** Finds the box around a shape. */
+/** Finds where the corners of a shape are in the world, and the box around it. */
 function measure(shape: i32): void {
-  const x = num(shape, Num.worldX), y = num(shape, Num.worldY), scale = num(shape, Num.worldScale);
-  const radius = num(shape, Num.radius) * scale;
+  const x = num(shape, Num.worldX), y = num(shape, Num.worldY), acrossX = num(shape, Num.acrossX), acrossY = num(shape, Num.acrossY);
+  const radius = num(shape, Num.radius) * num(shape, Num.worldScale);
   let left = x - radius, right = x + radius, top = y - radius, bottom = y + radius;
   const count = int(shape, Int.count), start = int(shape, Int.points);
   if (count > 0) {
     left = top = Infinity;
     right = bottom = -Infinity;
     for (let i = start; i < start + count; i++) {
-      const px = x + points[i * 2] * scale, py = y + points[i * 2 + 1] * scale;
+      const cx = points[i * 2], cy = points[i * 2 + 1];
+      const px = x + cx * acrossX - cy * acrossY, py = y + cx * acrossY + cy * acrossX;
+      placed[i * 2] = px;
+      placed[i * 2 + 1] = py;
       left = min(left, px); right = max(right, px);
       top = min(top, py); bottom = max(bottom, py);
     }

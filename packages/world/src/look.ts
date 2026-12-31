@@ -1,4 +1,4 @@
-import { AnimatedSprite, Area, Sprite, type AnyNode } from "./nodes";
+import { AnimatedSprite, Area, Backdrop, Sprite, type AnyNode } from "./nodes";
 import type { World } from "./world";
 
 /** A picture in the room. */
@@ -14,7 +14,7 @@ export interface Seen {
   onScreen: boolean;
 }
 
-/** What someone who plays could see now. It is always one whole moment of the game. */
+/** What someone who plays could see now, without backdrops. It is always one whole moment of the game. */
 export interface Look {
   step: number;
   /** Seconds of the game. */
@@ -24,6 +24,8 @@ export interface Look {
   ready: boolean;
   player?: { x: number; y: number };
   sees: Seen[];
+  /** The music, and what goes on in the room, such as wind. Only what is loud enough to hear. */
+  hears: string[];
 }
 
 /** What only the inside of the game knows: all nodes, also hidden ones, with the settings of their scripts. It is for finding mistakes, not for playing. */
@@ -40,25 +42,28 @@ export interface Inside {
 
 const round = (value: number) => Math.round(value * 10) / 10 + 0;
 
-function* all(node: AnyNode, path = "", visible = true): Generator<{ node: AnyNode; path: string; visible: boolean }> {
+/** All nodes. `near` leaves out backdrops, because nobody can go there. */
+function* all(node: AnyNode, path = "", visible = true, near = false): Generator<{ node: AnyNode; path: string; visible: boolean }> {
   for (const child of node.children) {
+    if (near && child instanceof Backdrop) continue;
     const here = { node: child, path: path + child.name, visible: visible && child.visible };
     yield here;
-    yield* all(child, `${here.path}/`, here.visible);
+    yield* all(child, `${here.path}/`, here.visible, near);
   }
 }
 
 export function lookAt(world: World): Look {
   const { room, steps: step, time, player, camera, ready, screen } = world;
-  const look: Look = { step, time: Math.round(time * 1000) / 1000, room, ready, sees: [] };
+  const look: Look = { step, time: Math.round(time * 1000) / 1000, room, ready, sees: [], hears: world.sound.music ? [world.sound.music.sound] : [] };
   if (player) {
     const { x, y } = player.worldPosition;
     look.player = { x: round(x), y: round(y) };
   }
   if (!ready) return look;
+  look.hears.push(...world.sound.around.filter(({ volume }) => volume >= 0.01).map(({ sound }) => sound));
   const middle = camera?.center ?? { x: screen.width / 2, y: screen.height / 2 }, zoom = camera?.zoom ?? 1;
-  for (const { node, path, visible } of all(world.root)) {
-    if (!visible || !(node instanceof Sprite) || !node.sheet) continue;
+  for (const { node, path, visible } of all(world.root, "", true, true)) {
+    if (!visible || node.alpha === 0 || !(node instanceof Sprite) || !node.sheet) continue;
     const { x, y } = node.worldPosition;
     const shows = node instanceof AnimatedSprite && node.animation ? node.animation : `${node.sheet} ${node.cell}`;
     const onScreen = Math.abs(x - middle.x) * zoom <= screen.width / 2 && Math.abs(y - middle.y) * zoom <= screen.height / 2;

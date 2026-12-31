@@ -26,7 +26,8 @@ export interface Line {
 
 /** A picture with a grid of cells, all of the same size. */
 export interface Sheet extends Grid {
-  picture: HTMLCanvasElement;
+  /** Without one it isn't drawn. See `Layer.setPicture`. */
+  picture?: HTMLCanvasElement | undefined;
   /** The point of a cell that is put at `x` and `y`, from its top left corner. Default is the middle. */
   feet?: [number, number];
   /** How many times larger the picture was loaded than its own size. All other numbers here are in its own size. Default 1. */
@@ -37,8 +38,10 @@ export interface Sheet extends Grid {
 
 /** A part of the game world with a camera. */
 export interface Layer {
-  /** Draws `count` pictures from back to front. Each is six numbers: sheet, cell, x, y, and the scale each way, which is below 0 for a mirrored one. */
+  /** Draws `count` pictures from back to front. Each is nine numbers: sheet, cell, x, y, the scale each way (below 0 for a mirrored one), how far it is turned in degrees, how much can be seen (0 to 1), and a color to multiply with. */
   draw(rows: Float64Array, count: number): void;
+  /** Gives a sheet its picture, or takes it away. The memory is free once no sheet uses the picture. */
+  setPicture(sheet: number, picture: HTMLCanvasElement | undefined): void;
   /** Puts this place in the middle of the screen, enlarged `zoom` times. */
   lookAt(x: number, y: number, zoom: number): void;
   destroy(): void;
@@ -58,7 +61,8 @@ export interface Renderer {
   image(picture: HTMLCanvasElement, x: number, y: number, width: number, height: number): Drawable;
   label(text: string, x: number, y: number, style: { size: number; color: string }): Label;
   line(style: { width: number; color: string }): Line;
-  layer(sheets: readonly Sheet[]): Layer;
+  /** `onMissing` hears of a sheet without a picture that should be drawn. */
+  layer(sheets: readonly Sheet[], onMissing?: (sheet: number) => void): Layer;
   /** One color over the whole screen, to let it go dark. */
   cover(color: string): Drawable;
   render(): void;
@@ -78,7 +82,7 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
     sharedTicker: false,
   });
   const textures = new Map<HTMLCanvasElement, Texture>();
-  const cutOut: Texture[] = [];
+  const cutOut = new Set<Texture>();
 
   function textureOf(picture: HTMLCanvasElement): Texture {
     let texture = textures.get(picture);
@@ -91,6 +95,7 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
   }
 
   function cellsOf({ picture, feet, detail = 1, smooth, ...grid }: Sheet) {
+    if (!picture) return undefined;
     const { source } = textureOf(picture);
     if (smooth !== undefined) source.scaleMode = smooth ? "linear" : "nearest";
     const size = { width: source.width / detail, height: source.height / detail };
@@ -99,8 +104,8 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
       const box = cellBox(size, grid, i);
       return new Texture({ source, frame: new Rectangle(box.x * detail, box.y * detail, box.width * detail, box.height * detail) });
     });
-    cutOut.push(...cells);
-    return { cells, detail, anchorX: feet ? feet[0] / width : 0.5, anchorY: feet ? feet[1] / height : 0.5 };
+    for (const cell of cells) cutOut.add(cell);
+    return { picture, cells, detail, anchorX: feet ? feet[0] / width : 0.5, anchorY: feet ? feet[1] / height : 0.5 };
   }
 
   function add<T extends Container>(node: T, x: number, y: number): T {
@@ -144,7 +149,7 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
       };
     },
 
-    layer(sheets) {
+    layer(sheets, onMissing) {
       const looks = sheets.map(cellsOf);
       const world = app.stage.addChild(new Container());
       // Sprites are used again for whatever is drawn next, so none are made while a game is running.
@@ -153,15 +158,33 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
         draw(rows, count) {
           while (sprites.length < count) sprites.push(world.addChild(new Sprite()));
           for (const [i, sprite] of sprites.entries()) {
-            sprite.visible = i < count;
-            if (!sprite.visible) continue;
-            const at = i * 6;
-            const { cells, detail, anchorX, anchorY } = looks[rows[at]!]!;
+            const at = i * 9, look = i < count ? looks[rows[at]!] : undefined;
+            sprite.visible = look !== undefined;
+            if (i < count && !look) onMissing?.(rows[at]!);
+            if (!look) continue;
+            const { cells, detail, anchorX, anchorY } = look;
             sprite.texture = cells[rows[at + 1]!]!;
             sprite.anchor.set(anchorX, anchorY);
             sprite.position.set(rows[at + 2]!, rows[at + 3]!);
             sprite.scale.set(rows[at + 4]! / detail, rows[at + 5]! / detail);
+            sprite.angle = rows[at + 6]!;
+            sprite.alpha = rows[at + 7]!;
+            sprite.tint = rows[at + 8]!;
           }
+        },
+        setPicture(sheet, picture) {
+          const before = looks[sheet];
+          if (before?.picture === picture) return;
+          looks[sheet] = cellsOf({ ...sheets[sheet]!, picture });
+          if (!before) return;
+          for (const sprite of sprites) if (before.cells.includes(sprite.texture)) sprite.texture = Texture.EMPTY;
+          for (const cell of before.cells) {
+            cutOut.delete(cell);
+            cell.destroy();
+          }
+          if (looks.some((look) => look?.picture === before.picture)) return;
+          textures.get(before.picture)?.destroy(true);
+          textures.delete(before.picture);
         },
         lookAt(x, y, zoom) {
           world.scale.set(zoom);

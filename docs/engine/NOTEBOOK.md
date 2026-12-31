@@ -11,7 +11,7 @@ State on 2026-12-31: steps 1 to 3 and 5 of section 7 are built, in `packages/not
 | Keeping what people do | `browserStore(person)`, `memoryStore()`, or an own `{ load, save }` |
 | Reading files without a page | `readNotebook`, `programsOf`, `progressIn` from `@jacquard-engine/notebook` |
 | Checking files | `npm run check:notebooks -- one.jnote two.jnote`, with `--words words.json` also whether every word and sign has an explanation |
-| Explaining words and signs | `wordsFrom(texts)` as the option `words`. The texts belong to the project. Its `topic` can be a link such as `maps.jnote#total` |
+| Explaining words and signs | `wordsFrom(texts)` as the option `words`. The texts belong to the project. Its `topic` can be a link such as `maps.jnote#total`. The keys `method` and `constructor` have the texts for those in a class or an object |
 | Trying it | `#notebook` in the playground, also with a file of your own |
 
 Not there yet: editing a file (N1, N19), a run limit that can be set (N2), sorting and charts (N4), a seed (N10), stepping (N12).

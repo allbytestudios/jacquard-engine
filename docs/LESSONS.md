@@ -110,7 +110,7 @@ A lesson with `typed: true` is checked for type errors, while typing and on ever
   `mountNotebook(parent, "rock-paper-scissors", ...)`. `guess-the-word` is the second one. `progress.status(id)` and `progress.percent(id)` work for it too (its steps that work).
   The notebook completes it by itself when all its steps work. Its program is one turn that starts from plain values: the game fills them in and runs it again for each turn.
   The released Rock, paper, scissors still calls the game's functions. Its new version is in `projectRevisions`, and shows in the preview.
-- **Nothing is ever locked** (changed 2026-12-31). `progress.isUnlocked` and `progress.lockedBy` always say so, and go once the website no longer uses them.
+- **Nothing is ever locked** (changed 2026-12-31).
   `progress.percentOf(topics)` is for one chapter's card. `progress.isMilestoneDone(id)` is for a milestone's own card.
 
 Agreed with the owner: lessons are optional and open in any order, and there are no points, badges, streaks, grades or rewards. The page says
@@ -148,21 +148,14 @@ A host that wants to save elsewhere can pass its own `{ load(), save(id, topic) 
 
 `npm run dev`, then open `#lesson/D2`: the same notebook, without the website around it.
 
-## Lessons that aren't released yet
+## Drafts
 
-New lessons and milestones go to the public site hidden, so that the owner can check them there first. This is the feature flag:
+**There is no preview switch on the site any more** (2026-12-31). It calls `showDrafts()` when its pages are made and again in the browser, so everybody sees everything that is written.
 
-| To | Do this |
-|---|---|
-| See them | Open the site with `?preview=on`. That browser remembers it, shows a bar on top, and opens every book without changing progress |
-| Stop | `?preview=off`, or "Turn off" in the bar |
-| Release one | Take its id out of `packages/lessons/src/drafts.ts`, then commit, change the site's pin and deploy |
-
-- A page calls `openPreview()` before it looks at the lessons. Until then `lessons`, `projects` and `milestone.ready` only have what is released.
-  `drafts` has the rest, for making the pages.
-- It hides, it doesn't protect: anyone who knows the address can turn it on, and the texts are in the public code. Nothing secret belongs in a draft.
-- A new version of a released lesson goes in `revisions` in `packages/lessons/src/index.ts`, next to the old one. Visitors keep the old one until
-  the new text replaces it. Its programs must keep their order, because progress is shared. New programs come after them.
+- **What is on the engine's `main` is public** with the next deploy that uses it, also what is listed in `packages/lessons/src/drafts.ts`. A lesson that isn't ready for visitors stays out of `main`.
+- `showDrafts`, `drafts`, `draftIds`, `programming101` and the `-new` texts stay for now, because the site and its tests use them. `openPreview` is still in the studio, but the site doesn't use it.
+- Before drafts become a normal part of the lessons, the website's side is told, and follows in the same step.
+- A new version of a released lesson goes in `revisions` in `packages/lessons/src/index.ts`, next to the old one, and `showDrafts()` puts it in the old one's place. Its programs must keep their order, because progress is shared. New programs come after them.
 - Changes to the notebook and the glossary are public as soon as they are deployed.
 - The playground always shows everything.
 

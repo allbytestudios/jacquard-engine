@@ -2,7 +2,7 @@
 import { clearEvents, eventCount as events, events as eventTable } from "./events";
 import { animate } from "./animate";
 import { forget, forgetLists, list, notice } from "./collide";
-import { draw, drawCount as drawings, drawing } from "./draw";
+import { drawCount as drawings, drawing } from "./draw";
 import { attach as attachNode, detach as detachNode, numbers, place, points, release, used, whole } from "./nodes";
 import { way } from "./way";
 
@@ -10,6 +10,7 @@ export { create, reserve } from "./nodes";
 export { contains, move, takeBack } from "./collide";
 export { findWay } from "./way";
 export { addAnimation, addFrame, play, showFrame } from "./animate";
+export { draw } from "./draw";
 
 export function attach(node: i32, parent: i32, before: i32): void {
   attachNode(node, parent, before);
@@ -30,14 +31,13 @@ export function begin(root: i32): void {
   list();
 }
 
-/** Comes after the scripts: who is where, the animations, and what to draw. */
+/** Comes after the scripts: who is where, and the animations. */
 export function finish(root: i32, dt: f64): void {
   clearEvents();
   place(root);
   list();
   notice();
   animate(dt);
-  draw(root);
 }
 
 // Where the tables are now. They move when they grow, so ask again after anything that adds.

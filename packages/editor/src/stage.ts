@@ -92,14 +92,17 @@ export abstract class Stage {
     this.paint(context, (x, y) => [width / 2 + (x - middleX) * zoom, height / 2 + (y - middleY) * zoom], zoom);
   }
 
-  protected paintPicture(context: CanvasRenderingContext2D, { x, y, scale, cell, mirrored, cut, picture }: OpenPicture, at: ToScreen, zoom: number): void {
+  protected paintPicture(context: CanvasRenderingContext2D, { x, y, scale, turn = 0, alpha = 1, stretch: [wide, high] = [1, 1], tint, cell, mirrored, cut, picture }: OpenPicture, at: ToScreen, zoom: number): void {
     const box = cellBox(picture.image, cut, cell);
     const [feetX, feetY] = cut.feet ?? [box.width / 2, box.height / 2];
     context.save();
     context.translate(...at(x, y));
-    context.scale(zoom * scale * (mirrored ? -1 : 1), zoom * scale);
+    context.rotate((turn * Math.PI) / 180);
+    context.scale(zoom * scale * wide * (mirrored ? -1 : 1), zoom * scale * high);
+    context.globalAlpha = Math.min(1, Math.max(0, alpha));
     context.imageSmoothingEnabled = cut.smooth ?? true;
-    context.drawImage(picture.image, box.x, box.y, box.width, box.height, -feetX, -feetY, box.width, box.height);
+    if (tint) context.drawImage(tinted(picture.image, box, tint), -feetX, -feetY);
+    else context.drawImage(picture.image, box.x, box.y, box.width, box.height, -feetX, -feetY, box.width, box.height);
     context.restore();
   }
 
@@ -141,6 +144,27 @@ export abstract class Stage {
     this.onDone();
   }
 }
+
+/** A frame of a picture, multiplied with a color. Only the last ones are kept. */
+function tinted(image: HTMLCanvasElement, { x, y, width, height }: { x: number; y: number; width: number; height: number }, color: string): HTMLCanvasElement {
+  const known = tints.get(image) ?? new Map<string, HTMLCanvasElement>(), key = [x, y, width, height, color].join(" ");
+  tints.set(image, known);
+  let made = known.get(key);
+  if (made) return made;
+  made = Object.assign(document.createElement("canvas"), { width, height });
+  const context = made.getContext("2d")!, draw = () => context.drawImage(image, x, y, width, height, 0, 0, width, height);
+  draw();
+  context.globalCompositeOperation = "multiply";
+  context.fillStyle = color;
+  context.fillRect(0, 0, width, height);
+  // Only where the picture is.
+  context.globalCompositeOperation = "destination-in";
+  draw();
+  if (known.size >= 8) known.clear();
+  known.set(key, made);
+  return made;
+}
+const tints = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
 
 /** How far an arrow key goes: one pixel, or ten with Shift. Undefined for other keys. */
 export function arrowStep(event: KeyboardEvent): Place | undefined {

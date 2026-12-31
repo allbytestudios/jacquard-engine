@@ -2,7 +2,7 @@
 // So whoever follows the way isn't stopped on it, unless something changes meanwhile.
 import { wallAt, wallsThere, feetOf, distanceToLine, prepare, TOUCHING } from "./collide";
 import { Found, Int, Num } from "./layout";
-import { int, num, points } from "./nodes";
+import { int, num, placed } from "./nodes";
 
 /** The most cells to look at, which is about 3800 by 3800 for a radius of 7.5, and four times as much with the coarser grid. */
 const CELLS = 1 << 20;
@@ -173,12 +173,12 @@ function makeGrid(fromX: f64, fromY: f64, toX: f64, toY: f64): bool {
   for (let i = 0; i < wallsThere(); i++) {
     const wall = wallAt(i);
     if ((int(int(wall, Int.parent), Int.layer) & mask) == 0) continue;
-    const x = num(wall, Num.worldX), y = num(wall, Num.worldY), scale = num(wall, Num.worldScale);
-    const reach = radius + num(wall, Num.radius) * scale, count = int(wall, Int.count), start = int(wall, Int.points);
+    const x = num(wall, Num.worldX), y = num(wall, Num.worldY);
+    const reach = radius + num(wall, Num.radius) * num(wall, Num.worldScale), count = int(wall, Int.count), start = int(wall, Int.points);
     if (count == 0) mark(x, y, x, y, reach);
     for (let corner = 0; corner < count; corner++) {
       const a = (start + corner) * 2, b = (start + (corner + 1) % count) * 2;
-      mark(x + points[a] * scale, y + points[a + 1] * scale, x + points[b] * scale, y + points[b + 1] * scale, reach);
+      mark(placed[a], placed[a + 1], placed[b], placed[b + 1], reach);
     }
   }
   return true;
@@ -208,12 +208,12 @@ function isClear(ax: f64, ay: f64, bx: f64, by: f64): bool {
     const wall = wallAt(i);
     if (right <= num(wall, Num.left) || left >= num(wall, Num.right) || bottom <= num(wall, Num.top) || top >= num(wall, Num.bottom)) continue;
     if ((int(int(wall, Int.parent), Int.layer) & mask) == 0) continue;
-    const x = num(wall, Num.worldX), y = num(wall, Num.worldY), scale = num(wall, Num.worldScale);
-    const reach = radius + num(wall, Num.radius) * scale - 2 * TOUCHING, count = int(wall, Int.count), start = int(wall, Int.points);
+    const x = num(wall, Num.worldX), y = num(wall, Num.worldY);
+    const reach = radius + num(wall, Num.radius) * num(wall, Num.worldScale) - 2 * TOUCHING, count = int(wall, Int.count), start = int(wall, Int.points);
     if (count == 0 && distanceToLine(x, y, ax, ay, bx, by) < reach) return false;
     for (let corner = 0; corner < count; corner++) {
       const c = (start + corner) * 2, d = (start + (corner + 1) % count) * 2;
-      const cx = x + points[c] * scale, cy = y + points[c + 1] * scale, dx = x + points[d] * scale, dy = y + points[d + 1] * scale;
+      const cx = placed[c], cy = placed[c + 1], dx = placed[d], dy = placed[d + 1];
       // Two lines are nearest at one of their ends, unless they cross.
       if (distanceToLine(ax, ay, cx, cy, dx, dy) < reach || distanceToLine(bx, by, cx, cy, dx, dy) < reach) return false;
       if (distanceToLine(cx, cy, ax, ay, bx, by) < reach || distanceToLine(dx, dy, ax, ay, bx, by) < reach) return false;

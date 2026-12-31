@@ -24,7 +24,7 @@ async function open(children: NodeFile[], more: Partial<ProjectFile> = {}, scrip
 }
 /** The names of the sprites in drawing order, found by their x. */
 const drawn = (world: World) => {
-  const { rows, count } = world.core.drawing;
+  const { rows, count } = world.drawing;
   return Array.from({ length: count }, (_, i) => Array.from(rows.subarray(i * Draw.size, (i + 1) * Draw.size)));
 };
 
@@ -102,12 +102,12 @@ describe("a character", () => {
 describe("the tree", () => {
   it("moves, hides and removes everything in a node", async () => {
     const { world, root, run } = await open([{ name: "cart", x: 10, y: 20, scale: 2, children: [{ kind: "Sprite", name: "load", sheet: "dot", x: 3, y: 4 }] }]);
-    expect(drawn(world)).toEqual([[0, 0, 16, 28, 2, 2]]);
+    expect(drawn(world)).toEqual([[0, 0, 16, 28, 2, 2, 0, 1, 0xffffff]]);
     const cart = root.find("cart");
     cart.x = 0;
     root.find("cart/load", Sprite).flipped = true;
     run(1 / 60);
-    expect(drawn(world)).toEqual([[0, 0, 6, 28, -2, 2]]);
+    expect(drawn(world)).toEqual([[0, 0, 6, 28, -2, 2, 0, 1, 0xffffff]]);
     cart.visible = false;
     run(1 / 60);
     expect(drawn(world)).toEqual([]);
@@ -335,10 +335,10 @@ describe("mistakes in a file", () => {
 describe("Walk", () => {
   const directions = ["up", "upRight", "right", "downRight", "down", "downLeft", "left", "upLeft"];
   const set = Object.fromEntries(["walk", "stand"].flatMap((kind) => directions.map((direction) => [`${kind}-${direction}`, { sheet: "strip" }])));
-  const walk = async (held: string[], seconds: number) => {
+  const walk = async (held: string[], seconds: number, more = {}) => {
     const keys = Object.assign(new Emitter(), { isDown: (key: string) => held.includes(key) });
     const { root, run } = await open([room, someone(20, 20, {
-      scripts: { Walk: { speed: 60 } }, children: [{ kind: "Shape", circle: 5 }, { kind: "AnimatedSprite", name: "body", animations: "set" }],
+      scripts: { Walk: { speed: 60, ...more } }, children: [{ kind: "Shape", circle: 5 }, { kind: "AnimatedSprite", name: "body", animations: "set" }],
     })], { animations: { set } }, { Walk }, keys as never);
     run(seconds);
     const node = root.find("someone", Character);
@@ -357,6 +357,16 @@ describe("Walk", () => {
     held.length = 0;
     run(1 / 60);
     expect(state()).toEqual(["left", "stand-left"]);
+  });
+
+  it("runs while the key for it is held, with faster legs, if the game wants that", async () => {
+    const { node, held, run } = await walk(["right", "run"], 0.5, { run: 1.5 });
+    const legs = () => node.find("body", AnimatedSprite).speed;
+    expect([Math.round(node.x), legs()]).toEqual([65, 1.5]);
+    held.shift();
+    run(1 / 60);
+    expect(legs()).toBe(1);
+    expect((await walk(["right", "run"], 1)).node.x).toBeCloseTo(80, 3);
   });
 
   it("stands still when a wall stops it, but turns to it", async () => {
@@ -447,12 +457,12 @@ describe("rooms", () => {
   it("stays in the old room when the new one has a mistake", async () => {
     const { world, run } = await twoRooms({ broken: { children: [{ name: "fine" }, { kind: "Sprite" }] } });
     run(0.1);
-    const { count } = world.core.drawing;
+    const { count } = world.drawing;
     expect(() => world.go("cellar")).toThrow('there is no scene "cellar"');
     world.go("broken");
     expect(() => run(1)).toThrow("a Sprite needs a sheet");
     run(1);
-    expect([world.room, world.fade, world.core.drawing.count]).toEqual(["house", 0, count]);
+    expect([world.room, world.fade, world.drawing.count]).toEqual(["house", 0, count]);
     world.go("yard", { at: "things/gate", who: world.player! });
     expect(() => run(1)).toThrow('It has "door"');
     expect(world.room).toBe("house");

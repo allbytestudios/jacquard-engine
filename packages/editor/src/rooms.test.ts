@@ -70,10 +70,33 @@ describe("a room", () => {
     const things = thingsIn(room, "room"), pictures = picturesIn(room, "room");
     const ours = drawingOrder(room, "room").map(({ kind, index }) => (kind === "thing" ? `${things[index]!.object} ${things[index]!.y}` : `${pictures[index]!.sheet} ${pictures[index]!.y}`));
     const world = await World.open({ project: room.files, start: "room" });
-    const { rows, count } = world.core.drawing;
+    const { rows, count } = world.drawing;
     const engine = Array.from({ length: count }, (_, i) => `${world.sheets[rows[i * Draw.size + Draw.sheet]!]} ${rows[i * Draw.size + Draw.y]}`);
     expect(ours).toEqual(engine);
     expect(ours).toEqual(["floor 150", "table -5", "chest 20", "table 50", "chest 50", "beams 0"]);
+  });
+
+  it("shows pictures among the things, turned, see-through and in backdrops as the engine does", async () => {
+    const room = project(), root = room.files.scenes.room!;
+    Object.assign(root.children!.find((child) => child.kind === "Camera")!, { x: 40, y: 10 });
+    root.children!.unshift({ kind: "Backdrop", name: "sky", x: 3, pace: [0.5, 1], children: [{ kind: "Sprite", sheet: "beams", x: 7 }] });
+    root.children!.find(({ name }) => name === "things")!.children = [
+      { kind: "Sprite", name: "front", sheet: "beams", y: 60, turn: 90, scale: 2, alpha: 0.5, children: [{ kind: "Sprite", name: "shadow", sheet: "chest", x: 5, alpha: 0.5, stretch: [1, 3], tint: "#808080" }] },
+      { scene: "table", x: 1, y: 60 }, { scene: "chest", x: 2, y: 20, turn: 45 }, { kind: "Sprite", name: "back", sheet: "beams", y: 5 },
+    ];
+    const things = thingsIn(room, "room"), pictures = picturesIn(room, "room"), round = (value: number) => Math.round(value * 100) / 100 + 0;
+    const ours = drawingOrder(room, "room").flatMap(({ kind, index }) => (kind === "thing" ? picturesOfThing(room, things[index]!) : [pictures[index]!]))
+      .map(({ sheet, x, y, scale, turn = 0, alpha = 1, stretch = [1, 1] }) => [sheet, x, y, scale * stretch[1], turn, alpha].map((value) => (typeof value === "number" ? round(value) : value)));
+    const world = await World.open({ project: room.files, start: "room" }), { rows, count } = world.drawing;
+    const engine = Array.from({ length: count }, (_, i) => {
+      const at = (column: Draw) => rows[i * Draw.size + column]!;
+      return [world.sheets[at(Draw.sheet)], ...[Draw.x, Draw.y, Draw.scaleY, Draw.turn, Draw.alpha].map((column) => round(at(column)))];
+    });
+    expect(ours).toEqual(engine);
+    expect(ours[0]).toEqual(["beams", 30, 0, 1, 0, 1]);
+    // Moving it keeps what the panel doesn't know.
+    const moved = setPicture(room, "room", pictures.findIndex(({ stretch }) => stretch), { x: 0, y: 80 });
+    expect(picturesIn(moved, "room").find(({ stretch }) => stretch)).toMatchObject({ x: expect.closeTo(0), y: expect.closeTo(80), turn: 90, tint: "#808080" });
   });
 
   it("puts a picture that is as large as the floor exactly on it", () => {

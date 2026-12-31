@@ -6,6 +6,8 @@ import { Script } from "./script";
 export class Walk extends Script<Character> {
   /** Distance per second. */
   speed = 100;
+  /** How many times faster while the key `run` is held. With 1 there is no running. */
+  run = 1;
   facing: Direction = "down";
   /** The AnimatedSprite among the character's children. */
   sprite = "body";
@@ -21,11 +23,15 @@ export class Walk extends Script<Character> {
   override update(dt: number): void {
     const toward: Point = this.locked ? { x: 0, y: 0 } : heldDirection(this.world.keys);
     this.facing = directionOf(toward) ?? this.facing;
+    const faster = this.run !== 1 && this.world.keys.isDown("run") ? this.run : 1, speed = this.speed * faster;
     // Walking diagonally isn't faster.
-    const distance = (this.speed * dt) / (Math.hypot(toward.x, toward.y) || 1);
+    const distance = (speed * dt) / (Math.hypot(toward.x, toward.y) || 1);
     const moved = this.node.move(toward.x * distance, toward.y * distance);
     // Someone pushing straight against a wall stands still, instead of walking on the spot.
-    this.show(Math.hypot(moved.x, moved.y) > this.speed * dt * 0.1);
+    const moving = Math.hypot(moved.x, moved.y) > speed * dt * 0.1;
+    this.show(moving);
+    // The legs keep up. A game without running can choose the speed itself.
+    if (this.run !== 1) this.body.speed = moving ? faster : 1;
   }
 
   private show(moving: boolean): void {

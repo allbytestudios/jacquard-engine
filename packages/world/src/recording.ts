@@ -1,5 +1,5 @@
 import type { Random } from "@jacquard-engine/core";
-import { Draw, type Core } from "@jacquard-engine/wasm";
+import { Draw } from "@jacquard-engine/wasm";
 import { FileError, list, number, object, only, text, wholeNumber, type Values } from "./files";
 import type { AnyNode } from "./nodes";
 
@@ -76,8 +76,7 @@ function checkChange(change: Values, where: string): void {
 }
 
 /** One number for how the game looks now: the room, all that is drawn, where the characters are, and where chance is. Another number means that something is different. */
-export function lookOf(room: string, core: Core, characters: Iterable<AnyNode>, random: Random): number {
-  const { rows, count } = core.drawing;
+export function lookOf(room: string, { rows, count }: { rows: Float64Array; count: number }, characters: Iterable<AnyNode>, random: Random): number {
   let hash = 2166136261;
   const mix = (value: number) => void (hash = Math.imul(hash ^ value, 16777619));
   for (const sign of room) mix(sign.codePointAt(0)!);

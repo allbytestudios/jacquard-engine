@@ -7,9 +7,11 @@
     "table": { "image": "table", "feet": [50, 65] },
     "chest": { "image": "chest", "feet": [25, 32] },
     "chest-open": { "image": "chestOpen", "feet": [25, 32] },
+    "cloud": { "image": "cloud" },
     "door": { "image": "door", "feet": [22, 56] },
     "person": { "image": "person", "columns": 6, "rows": 6, "feet": [20, 50] }
   },
+  "sounds": { "water": { "file": "water", "group": "surroundings", "volume": 0.4 } },
   "animations": {
     "person": {
       "walk-down": { "sheet": "person", "frames": [0, 1, 2, 3, 4, 5], "framesPerSecond": 9 },

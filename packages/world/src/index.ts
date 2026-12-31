@@ -1,10 +1,12 @@
-export { FileError, type AnimationFile, type NodeFile, type ProjectFile, type SheetFile } from "./files";
-export { AnimatedSprite, Area, Camera, Character, Node, Shape, Solid, Sprite, type AnyNode, type Limits, type Way } from "./nodes";
+export { FileError, type AnimationFile, type NodeFile, type ProjectFile, type SheetFile, type SoundFile } from "./files";
+export { AnimatedSprite, Area, Backdrop, Camera, Character, Node, Shape, Solid, Sound, Sprite, type AnyNode, type Limits, type Way } from "./nodes";
 export { Script, type AnyScript, type ScriptClass, type Scripts } from "./script";
 export { defaultKeys } from "./default-keys";
 export { lookAt, lookInside, type Inside, type Look, type Seen } from "./look";
 export { Play, PlayError, type PlayOptions } from "./play";
 export { readRecording, type Change, type Entry, type Plain, type Recording } from "./recording";
 export { showGame, type GameOptions, type GameView } from "./show";
+export { soundGroups, Sounds, type Heard, type Music, type SoundGroup } from "./sounds";
+export { type Curve, type TweenOptions } from "./tweens";
 export { Walk } from "./walk";
 export { World, type Keys, type WorldOptions } from "./world";
