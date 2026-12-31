@@ -1,0 +1,16 @@
+{
+  "children": [
+    { "kind": "Camera", "zoom": 2 },
+    { "kind": "Sprite", "name": "floor", "sheet": "floor" },
+    { "kind": "Solid", "name": "walls", "children": [{ "kind": "Shape", "outline": [[-180, -85], [180, -85], [180, 130], [-180, 130]] }] },
+    {
+      "name": "things", "sorted": true,
+      "children": [
+        { "scene": "door", "x": -110, "y": -90, "scripts": { "Door": { "to": "outside" } } },
+        { "scene": "chest", "x": 120, "y": -60 },
+        { "scene": "table", "x": 40, "y": 50 },
+        { "scene": "player", "x": -90, "y": 40 }
+      ]
+    }
+  ]
+}

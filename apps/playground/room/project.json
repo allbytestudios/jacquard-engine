@@ -1,0 +1,31 @@
+{
+  "layers": ["walls", "people"],
+  "sheets": {
+    "floor": { "image": "floor" },
+    "table": { "image": "table", "feet": [50, 65] },
+    "chest": { "image": "chest", "feet": [25, 32] },
+    "chest-open": { "image": "chestOpen", "feet": [25, 32] },
+    "door": { "image": "door", "feet": [22, 56] },
+    "person": { "image": "person", "columns": 6, "rows": 6, "feet": [20, 50] }
+  },
+  "animations": {
+    "person": {
+      "walk-down": { "sheet": "person", "frames": [0, 1, 2, 3, 4, 5], "framesPerSecond": 9 },
+      "walk-up": { "sheet": "person", "frames": [6, 7, 8, 9, 10, 11], "framesPerSecond": 9 },
+      "walk-right": { "sheet": "person", "frames": [12, 13, 14, 15, 16, 17], "framesPerSecond": 9 },
+      "walk-upRight": { "sheet": "person", "frames": [12, 13, 14, 15, 16, 17], "framesPerSecond": 9 },
+      "walk-downRight": { "sheet": "person", "frames": [12, 13, 14, 15, 16, 17], "framesPerSecond": 9 },
+      "walk-left": { "sheet": "person", "frames": [12, 13, 14, 15, 16, 17], "framesPerSecond": 9, "mirrored": true },
+      "walk-upLeft": { "sheet": "person", "frames": [12, 13, 14, 15, 16, 17], "framesPerSecond": 9, "mirrored": true },
+      "walk-downLeft": { "sheet": "person", "frames": [12, 13, 14, 15, 16, 17], "framesPerSecond": 9, "mirrored": true },
+      "stand-down": { "sheet": "person", "frames": [18] },
+      "stand-up": { "sheet": "person", "frames": [24] },
+      "stand-right": { "sheet": "person", "frames": [30] },
+      "stand-upRight": { "sheet": "person", "frames": [30] },
+      "stand-downRight": { "sheet": "person", "frames": [30] },
+      "stand-left": { "sheet": "person", "frames": [30], "mirrored": true },
+      "stand-upLeft": { "sheet": "person", "frames": [30], "mirrored": true },
+      "stand-downLeft": { "sheet": "person", "frames": [30], "mirrored": true }
+    }
+  }
+}

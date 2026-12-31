@@ -22,7 +22,7 @@ learn-by-coding, Phaser's openness), all running in a browser tab. The education
 | Dimensions | **2D only**, no 3D. |
 | Rendering | **PixiJS** (v8) behind Jacquard's own `render` package/interface, so it can be swapped later. |
 | Language for builders | **TypeScript**. Compiled to JS in the browser on every Run (fast transpile; currently `sucrase` is installed, esbuild-wasm is the alternative). Real type checking (TypeScript compiler in a worker) for errors/autocomplete is planned. |
-| WASM | The goal is efficient WASM web games. Plan: **engine-level WASM** (precompiled modules for heavy work: physics, pathfinding, big tile maps) called from TypeScript, in the `wasm` package, later. Optional later: AssemblyScript as a second "compile my code to WASM" target. Plain TS game logic on V8 is fast enough for early games. |
+| WASM | **Performance first** (2026-12-30): the engine's core is WASM, written in AssemblyScript (`packages/wasm/core/`), and users write **TypeScript only** to start with. Faster scripts for users come later, if a game needs them. Design and measurements: `docs/EDITOR.md`. |
 | Building | **Everything builds in the browser.** Only the engine core / WASM modules are prebuilt. |
 | Editor | **CodeMirror 6** + **`@replit/codemirror-vim`**. VS Code-like feel (autocomplete, diagnostics, command palette, multi-cursor, VS Code-ish theme). Vim **toggleable at runtime**. Settings: **both** a settings file (theme, font size, tab size, vim on/off, keymaps; like VS Code `settings.json`) **and** a `.vimrc` section (map/noremap/nnoremap/inoremap/vnoremap, `let mapleader`, some `set`), applied via `Vim.map`/`Vim.noremap`. Monaco was rejected: ~5 MB, poor on mobile. |
 | Studio UI | **Web Awesome** (MIT web components, successor to Shoelace; no framework, so host pages can use it too) with **Lucide** icons, dark theme. Import only the theme and the components used, and nothing that loads from a CDN (e2e fails on outside requests). Build shared pieces in `packages/studio/src/ui.ts`. |
@@ -44,7 +44,8 @@ learn-by-coding, Phaser's openness), all running in a browser tab. The education
 | `render` | 2D drawing through PixiJS behind Jacquard's interface |
 | `audio` | Sound effects and music (Web Audio): volume, fades, loops, mute |
 | `assets` | Loads graphics/sounds/music by name; stock defaults now, uploads later |
-| `wasm` | Precompiled WASM modules for heavy work (later) |
+| `wasm` | The core: the node tree, collision, areas, animation, drawing order. `npm run build:core` compiles `core/`; `core/layout.ts` describes its memory for both sides |
+| `world` | Nodes, scripts, and scenes from JSON files, on top of the core |
 | `lessons` | The course: topics, lesson texts and tasks, as plain data |
 | `studio` | In-browser editor + compile + test runner + "Play" |
 | `games` | Ready-made games split into learner functions with hidden tests; tic-tac-toe first |
@@ -143,6 +144,8 @@ default) so the host can plug in its own API. **No personal names, and nothing t
   `lessons/src/course.ts`; `showDrafts` swaps it into `course`, with the new titles and step names), and steps called Spec, Test cases, Development, Verify. Decisions: CURRICULUM.md, 3.0.
   A red line always means that the program doesn't run (`lessons/read.ts`, also for type errors and a single `&`); never add warnings. `news.shown` tells if the new version is on.
   Still to write: the spec boxes, "array" for "list" in the texts, primitive types, "null, undefined and NaN", specs for milestones, checking the learner's own test cases.
+- 2026-12-30: step A of `docs/EDITOR.md` built (read it before engine work): nodes in a tree as in Godot, scenes inside scenes, typed signals, named layers, all from JSON files. `#room` in the playground
+  is the example (`apps/playground/room/`). A site needs `'wasm-unsafe-eval'` in its security policy before it can show such a game; the studio and lessons don't use the core yet.
 - Shortcuts: write them as on Windows (`Ctrl+Z`, `F1`). `studio/src/keys.ts` shows them as they are on a Mac, in all texts (`rich`) and button hints.
 - **Port 8140 is reserved for the local private-site preview** (8060 and its neighbours belong to other projects):
   `npm run preview:host -- <site folder>` serves the site, with its own `/lab/` page and the copy of the

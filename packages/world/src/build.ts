@@ -1,0 +1,122 @@
+// Makes the nodes that a scene file describes.
+import { FileError, list, named, number, object, only, point, text, wholeNumber, yesNo, type NodeFile, type Values } from "./files";
+import { AnimatedSprite, Area, Camera, Character, kinds, Node, Shape, Solid, Sprite, type AnyNode } from "./nodes";
+import type { AnyScript } from "./script";
+import type { World } from "./world";
+
+/** Where someone can look up a mistake, and which scenes this one is in. */
+interface Place {
+  where: string;
+  scenes: readonly string[];
+}
+
+/** `parent` is the world itself for its first scene. */
+export function buildScene(world: World, name: string, parent: AnyNode | World, scenes: readonly string[] = []): AnyNode {
+  if (scenes.includes(name)) throw new FileError(name, `this scene is inside itself: ${[...scenes, name].join(" in ")}`);
+  const file = object(named(world.project.scenes, name, "scene", scenes.at(-1) ?? "start"), name);
+  return build(world, { name, ...file }, parent, { where: name, scenes: [...scenes, name] });
+}
+
+function build(world: World, file: NodeFile, parent: AnyNode | World, { where, scenes }: Place): AnyNode {
+  const inner = file.scene === undefined ? undefined : text(file.scene, `${where}, scene`);
+  if (inner !== undefined && (file.kind !== undefined || file.children !== undefined)) {
+    throw new FileError(where, `it is the scene "${inner}", so its kind and children are in that file`);
+  }
+  const kind = inner === undefined ? text(file.kind ?? "Node", `${where}, kind`) : "";
+  const name = text(file.name ?? inner ?? kind, `${where}, name`);
+  if (name === "" || name.includes("/")) throw new FileError(where, `a name can't be empty or have a / in it: "${name}"`);
+  const node = inner === undefined ? new (named(kinds, kind, "kind", where))(parent, name) : renamed(buildScene(world, inner, parent, scenes), name);
+  if (node instanceof Shape && !(parent instanceof Solid || parent instanceof Character || parent instanceof Area)) {
+    throw new FileError(where, "a Shape has to be in a Solid, a Character or an Area");
+  }
+  setProperties(world, node, file, where);
+
+  if (file.children !== undefined) {
+    const names = new Set<string>();
+    for (const [i, value] of list(file.children, `${where}, children`).entries()) {
+      const child = object(value, `${where}, child ${i + 1}`) as NodeFile;
+      const label = String(child.name ?? child.scene ?? child.kind ?? i + 1);
+      const made = build(world, child, node, { where: `${where} › ${label}`, scenes });
+      // Two shapes may both be called "Shape", but a name that someone chose has to mean one thing.
+      if (child.name !== undefined && names.has(made.name)) throw new FileError(where, `two of its children are called "${made.name}"`);
+      names.add(made.name);
+    }
+  }
+  if (node instanceof Character && !node.children.some((child) => child instanceof Shape && child.round)) {
+    throw new FileError(where, "a Character needs a Shape with a circle, for its feet");
+  }
+  for (const [script, settings] of Object.entries(object(file.scripts ?? {}, `${where}, scripts`))) {
+    attach(world, node, script, object(settings, `${where}, ${script}`), `${where}, ${script}`);
+  }
+  return node;
+}
+
+function renamed(node: AnyNode, name: string): AnyNode {
+  return Object.assign(node, { name });
+}
+
+/** Attaches a script, or changes the settings of one that the inner scene attached. */
+function attach(world: World, node: AnyNode, name: string, settings: Values, where: string): void {
+  const kind = named(world.scripts, name, "script", where);
+  const known = node.scripts.find((script) => script instanceof kind);
+  const script: AnyScript = known ?? new kind();
+  const names = Object.entries(script).filter(([, value]) => ["number", "string", "boolean"].includes(typeof value) || Array.isArray(value)).map(([key]) => key);
+  only(settings, names, where);
+  for (const [key, value] of Object.entries(settings)) {
+    const before = (script as unknown as Values)[key];
+    if (typeof before !== typeof value || Array.isArray(before) !== Array.isArray(value)) {
+      throw new FileError(`${where}, ${key}`, `expected something like ${JSON.stringify(before)}, not ${JSON.stringify(value)}`);
+    }
+    (script as unknown as Values)[key] = value;
+  }
+  if (!known) world.attach(node, script);
+}
+
+const everyNode = ["kind", "scene", "name", "children", "scripts", "x", "y", "scale", "visible", "sorted"];
+
+function setProperties(world: World, node: AnyNode, file: NodeFile, where: string): void {
+  const known = [...everyNode];
+  /** Reads a property if it is there. */
+  const set = <T>(key: string, read: (value: unknown, where: string) => T, use: (value: T) => void) => {
+    known.push(key);
+    if (file[key] === undefined) return;
+    const place = `${where}, ${key}`;
+    const value = read(file[key], place);
+    try {
+      use(value);
+    } catch (error) {
+      throw error instanceof FileError ? error : new FileError(place, (error as Error).message);
+    }
+  };
+  const names = (value: unknown, place: string) => list(value, place).map((name) => text(name, place));
+
+  set("x", number, (value) => (node.x = value));
+  set("y", number, (value) => (node.y = value));
+  set("scale", number, (value) => (node.scale = value));
+  set("visible", yesNo, (value) => (node.visible = value));
+  set("sorted", yesNo, (value) => (node.sorted = value));
+  if (node instanceof Sprite) set("flipped", yesNo, (value) => (node.flipped = value));
+  if (node instanceof AnimatedSprite) {
+    set("animations", text, (value) => (node.animations = value));
+    set("play", text, (value) => node.play(value));
+    set("speed", number, (value) => (node.speed = value));
+  } else if (node instanceof Sprite) {
+    set("cell", (value, place) => wholeNumber(value, place, 0), () => {});
+    set("sheet", text, (value) => node.show(value, file.cell as number | undefined));
+    if (file.sheet === undefined && file.scene === undefined) throw new FileError(where, "a Sprite needs a sheet");
+  }
+  if (node instanceof Shape) {
+    set("circle", number, (value) => node.setCircle(value));
+    set("outline", (value, place) => list(value, place).map((corner) => point(corner, place)), (value) => node.setOutline(value));
+    set("box", (value, place) => point(value, place), ({ x, y }) => node.setOutline(
+      [{ x: -x / 2, y: -y / 2 }, { x: x / 2, y: -y / 2 }, { x: x / 2, y: y / 2 }, { x: -x / 2, y: y / 2 }]));
+    const forms = ["circle", "outline", "box"].filter((form) => file[form] !== undefined).length;
+    if (forms > 1 || (forms === 0 && file.scene === undefined)) throw new FileError(where, "a Shape needs one of circle, outline or box");
+  }
+  if (node instanceof Solid || node instanceof Area) set("active", yesNo, (value) => (node.active = value));
+  if (node instanceof Solid || node instanceof Character) set("layer", text, (value) => (node.layer = value));
+  if (node instanceof Character) set("blockedBy", names, (value) => (node.blockedBy = value));
+  if (node instanceof Area) set("notices", names, (value) => (node.notices = value));
+  if (node instanceof Camera) set("zoom", number, (value) => (node.zoom = value));
+  only(file, known, where);
+}

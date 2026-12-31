@@ -1,0 +1,105 @@
+// The files of a project, as plain JSON. They come from people and from the editor, so everything is checked when it is read.
+import type { Point } from "@jacquard-engine/core";
+
+/** A picture with one cell or a grid of them. */
+export interface SheetFile {
+  image: string;
+  /** How many cells are next to each other and below each other. Default 1. */
+  columns?: number;
+  rows?: number;
+  /** Pixels around all cells, and between them. Default 0. */
+  margin?: number;
+  gap?: number;
+  /** The point of a cell that stands on the floor, in pixels from its top left corner. Default is the middle. */
+  feet?: [number, number];
+}
+
+export interface AnimationFile {
+  sheet: string;
+  /** Which cells, in order. Default is all of them. A frame can have its own time in seconds. */
+  frames?: (number | { cell: number; seconds: number })[];
+  framesPerSecond?: number;
+  /** Default `loop`. */
+  repeat?: "loop" | "once" | "back-and-forth";
+  mirrored?: boolean;
+}
+
+export type Values = Record<string, unknown>;
+
+/** A node, with everything in it. With `scene` it is another file, used as a part of this one. */
+export interface NodeFile {
+  kind?: string;
+  scene?: string;
+  name?: string;
+  children?: NodeFile[];
+  /** Scripts by name, each with its settings. */
+  scripts?: Record<string, Values>;
+  [property: string]: unknown;
+}
+
+export interface ProjectFile {
+  /** Names for what blocks and notices what. Default `walls` and `people`. At most 32. */
+  layers?: string[];
+  sheets: Record<string, SheetFile>;
+  /** Sets of animations, usually one for each character. */
+  animations?: Record<string, Record<string, AnimationFile>>;
+  scenes: Record<string, NodeFile>;
+}
+
+/** Something is wrong in a file. The message starts with where. */
+export class FileError extends Error {
+  constructor(readonly where: string, problem: string) {
+    super(`${where}: ${problem}`);
+  }
+}
+
+export function object(value: unknown, where: string): Values {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new FileError(where, "expected { }");
+  return value as Values;
+}
+
+export function list(value: unknown, where: string): unknown[] {
+  if (!Array.isArray(value)) throw new FileError(where, "expected a list [ ]");
+  return value;
+}
+
+export function text(value: unknown, where: string): string {
+  if (typeof value !== "string") throw new FileError(where, `expected a text, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+export function number(value: unknown, where: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new FileError(where, `expected a number, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+export function wholeNumber(value: unknown, where: string, least: number): number {
+  const read = number(value, where);
+  if (!Number.isInteger(read) || read < least) throw new FileError(where, `expected a whole number from ${least}, not ${read}`);
+  return read;
+}
+
+export function yesNo(value: unknown, where: string): boolean {
+  if (typeof value !== "boolean") throw new FileError(where, `expected true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/** `[x, y]` */
+export function point(value: unknown, where: string): Point {
+  const [x, y, ...more] = list(value, where);
+  if (more.length > 0) throw new FileError(where, "expected two numbers, [x, y]");
+  return { x: number(x, where), y: number(y, where) };
+}
+
+/** Finds something by its name, or says which names there are. */
+export function named<T>(all: Readonly<Record<string, T>>, name: string, what: string, where: string): T {
+  if (Object.hasOwn(all, name)) return all[name]!;
+  throw new FileError(where, `there is no ${what} "${name}". There is ${Object.keys(all).map((known) => `"${known}"`).join(", ") || "none"}`);
+}
+
+/** Refuses names that mean nothing, which are usually typing mistakes. */
+export function only(values: Values, known: readonly string[], where: string): void {
+  for (const name of Object.keys(values)) {
+    if (!known.includes(name)) throw new FileError(where, `"${name}" is not something it has. It has ${known.join(", ")}`);
+  }
+}

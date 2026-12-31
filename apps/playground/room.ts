@@ -1,0 +1,58 @@
+import type { AssetManifest } from "@jacquard-engine/assets";
+import { showGame, Walk, type GameView, type ProjectFile } from "@jacquard-engine/world";
+import chest from "./room/chest.json";
+import { Chest } from "./room/chest";
+import door from "./room/door.json";
+import { Door } from "./room/door";
+import player from "./room/player.json";
+import files from "./room/project.json";
+import room from "./room/room.json";
+import table from "./room/table.json";
+
+// A small room for trying out walking, walls and depth. Open it at `#room`. The files in `room/` describe it; only its pictures are drawn in code.
+
+const FRAMES = 6;
+const svg = (width: number, height: number, shapes: string) =>
+  ({ svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${shapes}</svg>` });
+
+/** One row of a person: legs that swing, and a face for the way they look. */
+function personRow(look: "down" | "up" | "right", walking: boolean) {
+  const eyes = { down: [-4, 4], right: [5], up: [] }[look];
+  const frames = Array.from({ length: FRAMES }, (_, i) => {
+    const swing = walking ? Math.sin((i / FRAMES) * Math.PI * 2) * 5 : 0;
+    const [ax, ay] = look === "right" ? [swing, 0] : [0, swing / 2];
+    return `<g transform="translate(${i * 40 + 20} 0)">
+      <rect x="${-7 + ax}" y="${38 + ay}" width="6" height="14" rx="3" fill="#2b3a55"/><rect x="${1 - ax}" y="${38 - ay}" width="6" height="14" rx="3" fill="#35476a"/>
+      <rect x="-10" y="20" width="20" height="23" rx="7" fill="#c8553d"/><circle cy="12" r="10" fill="#f0c9a0"/>
+      <path d="M-10 12a10 10 0 0 1 20 0${look === "up" ? "a10 10 0 0 1-20 0" : "q-10-7-20 0"}" fill="#5b3a29"/>
+      ${eyes.map((x) => `<circle cx="${x}" cy="14" r="1.6" fill="#222"/>`).join("")}</g>`;
+  });
+  return frames.join("");
+}
+
+/** Six rows: walking down, up and right, then standing the same ways. */
+const person = [true, false].flatMap((walking) => (["down", "up", "right"] as const).map((look) => personRow(look, walking)))
+  .map((row, i) => `<g transform="translate(0 ${i * 56})">${row}</g>`);
+
+const images: AssetManifest["images"] = {
+  floor: svg(400, 300, `<rect width="400" height="300" fill="#4a3b33"/><rect x="20" y="60" width="360" height="220" fill="#b98d5f"/>
+    ${Array.from({ length: 10 }, (_, i) => `<path d="M20 ${82 + i * 22}H380" stroke="#a67c50"/>`).join("")}<rect x="20" y="20" width="360" height="40" fill="#d8c7a3"/>`),
+  table: svg(100, 70, `<rect x="8" y="30" width="8" height="38" fill="#5e3c22"/><rect x="84" y="30" width="8" height="38" fill="#5e3c22"/><rect width="100" height="42" rx="5" fill="#8a5a34"/>`),
+  chest: svg(50, 36, `<rect y="10" width="50" height="26" rx="3" fill="#7a4a22"/><rect width="50" height="16" rx="6" fill="#96602f"/><rect x="21" y="11" width="8" height="9" rx="2" fill="#e6c15a"/>`),
+  chestOpen: svg(50, 36, `<rect y="10" width="50" height="26" rx="3" fill="#7a4a22"/><rect y="4" width="50" height="10" rx="3" fill="#2a180b"/><rect width="50" height="6" rx="3" fill="#96602f"/>`),
+  person: svg(FRAMES * 40, 6 * 56, person.join("")),
+  door: svg(44, 56, `<rect width="44" height="56" fill="#1a2438"/><path d="M0 0l12 5v51H0z" fill="#8a5a34"/>`),
+};
+const project = { ...files, scenes: { room, player, table, chest, door } } as unknown as ProjectFile;
+
+export async function mountRoom(host: HTMLElement): Promise<GameView> {
+  const view = await showGame(host, {
+    project, images, start: "room", scripts: { Walk, Chest, Door }, screen: { width: 800, height: 600, background: "#0d1628" },
+    label: "A room. Walk with the arrow keys or W, A, S and D. Use things with E.",
+  });
+  // For the browser checks.
+  const reports: string[] = [];
+  view.world.root.find("things/chest").script(Chest).on("opened", () => reports.push("chest opened"));
+  view.world.root.find("things/door").script(Door).on("through", (to) => reports.push(`through to ${to}`));
+  return Object.assign(window, { room: { ...view, reports } }).room;
+}

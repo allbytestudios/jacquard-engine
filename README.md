@@ -22,7 +22,8 @@ Named after the Jacquard machine (1804), the punched-card loom attachment that w
 | `@jacquard-engine/render` | 2D drawing through PixiJS, behind Jacquard's own interface |
 | `@jacquard-engine/audio` | Sound effects and music |
 | `@jacquard-engine/assets` | Loads graphics, sounds and music by name (stock defaults; uploads later) |
-| `@jacquard-engine/wasm` | Precompiled WebAssembly modules for heavy work (planned) |
+| `@jacquard-engine/wasm` | The core in WebAssembly: node tree, collision, animation, drawing order |
+| `@jacquard-engine/world` | Nodes, scripts and scenes from JSON files, on top of the core |
 | `@jacquard-engine/studio` | The in-browser editor, compiler and sandboxed test runner |
 | `@jacquard-engine/lessons` | Coding lessons, as plain data |
 | `@jacquard-engine/games` | Ready-made games split into functions to write, with hidden tests |

@@ -27,7 +27,7 @@ async function settled(locator) {
 }
 
 /** Opens the playground in its own page, with helpers for using it. */
-async function open() {
+async function open({ wasm = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -57,7 +57,8 @@ async function open() {
   // The studio must work on a site that forbids building code from strings (no 'unsafe-eval').
   await page.route("**/", async (route) => {
     const response = await route.fetch();
-    const policy = "script-src 'self' 'unsafe-inline' blob:";
+    // Games on the engine's core need one more permission, which is only for WebAssembly.
+    const policy = `script-src 'self' 'unsafe-inline' blob:${wasm ? " 'wasm-unsafe-eval'" : ""}`;
     await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": policy } });
   });
   page.setDefaultTimeout(10_000);
@@ -1278,9 +1279,59 @@ async function teachesLists() {
   await page.close();
 }
 
+async function walksInARoom() {
+  const { page, errors, shot } = await open({ wasm: true });
+  await page.goto("http://localhost:4173/#room");
+  await page.waitForFunction(() => window.room);
+  const walker = () => page.evaluate(() => {
+    const { x, y, scripts, children: [body] } = window.room.world.root.find("things/player");
+    return { x, y, facing: scripts[0].facing, moving: body.animation.startsWith("walk") };
+  });
+  const hold = async (keys, ms) => {
+    for (const key of keys) await page.keyboard.down(key);
+    await page.waitForTimeout(ms);
+    const during = await walker();
+    for (const key of keys) await page.keyboard.up(key);
+    await page.waitForTimeout(100);
+    return during;
+  };
+  const start = await walker();
+  const right = await hold(["ArrowRight"], 400);
+  assert.ok(right.x > start.x + 20 && right.y === start.y, "walks right");
+  assert.deepEqual([right.facing, right.moving], ["right", true]);
+  assert.equal((await walker()).moving, false, "stops when the key is let go");
+  const box = await page.locator("canvas").boundingBox();
+  assert.deepEqual([box.width, box.height], [800, 600]);
+  await shot("room");
+  // The table is in the way, and he stands still in front of it.
+  const table = await hold(["KeyD"], 1200);
+  assert.ok(Math.abs(table.x - -19) < 0.1, `stops at the table, not at ${table.x}`);
+  assert.equal(table.moving, false);
+  // Diagonally into the wall: he slides along it.
+  const slide = await hold(["KeyW", "KeyA"], 1500);
+  assert.ok(Math.abs(slide.y - -76) < 0.1 && slide.x < -100, `slides along the wall: ${slide.x}, ${slide.y}`);
+  assert.equal(slide.facing, "upLeft");
+  // He walked into the door on the way, which reports it once. The chest opens once, and only when he faces it.
+  assert.deepEqual(await page.evaluate(() => window.room.reports.splice(0)), ["through to outside"]);
+  await page.evaluate(() => {
+    const player = window.room.world.root.find("things/player");
+    Object.assign(player, { x: 120, y: -40 });
+    player.scripts[0].facing = "down";
+  });
+  await page.keyboard.press("KeyE");
+  assert.deepEqual(await page.evaluate(() => window.room.reports), []);
+  await hold(["KeyW"], 100);
+  await page.keyboard.press("KeyE");
+  await page.keyboard.press("KeyE");
+  assert.deepEqual(await page.evaluate(() => window.room.reports), ["chest opened"]);
+  await shot("room-chest");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

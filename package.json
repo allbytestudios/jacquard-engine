@@ -9,11 +9,12 @@
     "apps/*"
   ],
   "scripts": {
-    "build:sandbox": "node scripts/build-sandbox.mjs",
+    "build:core": "node scripts/build-core.mjs",
+    "build:sandbox": "npm run build:core && node scripts/build-sandbox.mjs",
     "dev": "npm run build:sandbox && vite apps/playground",
     "build": "npm run build:sandbox && vite build apps/playground",
     "preview": "vite preview apps/playground --port 4173 --strictPort",
-    "test": "vitest run",
+    "test": "npm run build:core && vitest run",
     "typecheck": "npm run build:sandbox && node node_modules/typescript/bin/tsc --noEmit -p .",
     "e2e": "npm run build && npm run build:studio && node scripts/e2e.mjs",
     "preview:host": "npm run build:sandbox && node scripts/host-preview.mjs",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "assemblyscript": "^0.28.21",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",

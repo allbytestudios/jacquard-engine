@@ -1,0 +1,6 @@
+{
+  "children": [
+    { "kind": "Sprite", "name": "picture", "sheet": "table" },
+    { "kind": "Solid", "children": [{ "kind": "Shape", "box": [100, 20], "y": -10 }] }
+  ]
+}

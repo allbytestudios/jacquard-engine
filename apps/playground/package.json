@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@jacquard-engine/studio": "0.1.0"
+    "@jacquard-engine/assets": "0.1.0",
+    "@jacquard-engine/core": "0.1.0",
+    "@jacquard-engine/studio": "0.1.0",
+    "@jacquard-engine/world": "0.1.0"
   }
 }

@@ -1,0 +1,8 @@
+{
+  "kind": "Character",
+  "scripts": { "Walk": { "speed": 130 } },
+  "children": [
+    { "kind": "AnimatedSprite", "name": "body", "animations": "person" },
+    { "kind": "Shape", "name": "feet", "circle": 9 }
+  ]
+}

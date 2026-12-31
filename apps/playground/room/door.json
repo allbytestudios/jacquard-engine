@@ -1,0 +1,8 @@
+{
+  "scripts": { "Door": {} },
+  "children": [
+    { "kind": "Sprite", "name": "picture", "sheet": "door", "visible": false },
+    { "kind": "Area", "name": "near", "children": [{ "kind": "Shape", "box": [60, 50], "y": 25 }] },
+    { "kind": "Area", "name": "entry", "children": [{ "kind": "Shape", "box": [40, 10], "y": 5 }] }
+  ]
+}

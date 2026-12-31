@@ -14,7 +14,7 @@
 - **Asset manager:** every game ships default graphics, sound effects and background music; users upload
   replacements, chosen per game.
 - **Type checking:** the TypeScript compiler in a worker for errors and autocomplete in the editor.
-- **WASM modules:** physics, pathfinding, large tile maps; precompiled, called from TypeScript.
+- **More in the WASM core:** physics, pathfinding, large tile maps. The core itself is built (see EDITOR.md).
 - **Multiplayer:** turn-based and real-time, chosen per game.
 - **More games**, and opening up the game structure (classes, not just functions) for advanced builders.
 - Optionally exposing the tests to learners.

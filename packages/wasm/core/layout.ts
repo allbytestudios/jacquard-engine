@@ -1,0 +1,51 @@
+// Where everything is in the core's memory. The core and the TypeScript side both use this file, so they can't disagree.
+// Each node is one row in two tables: `Num` has its numbers with decimals and `Int` its whole numbers.
+
+export enum Kind { None, Node, Sprite, AnimatedSprite, Shape, Solid, Character, Area, Camera }
+
+export enum Num {
+  /** Measured from the parent. */
+  x, y, scale,
+  /** Measured in the world. */
+  worldX, worldY, worldScale,
+  /** The radius of a round shape, in its own size. 0 for an outline. */
+  radius,
+  /** The box around a shape, in the world. */
+  left, top, right, bottom,
+  /** How long the animation has been playing, and how fast. */
+  seconds, speed,
+  /** The number of columns. */
+  size,
+}
+
+export enum Int {
+  kind, flags,
+  /** Other nodes, or -1. */
+  parent, first, last, before, after,
+  /** What a sprite shows: a sheet, one cell of it, and the animation that picks the cell, or -1. */
+  sheet, cell, animation,
+  /** The corners of an outline: the first one in the table of points, and how many. */
+  points, count,
+  /** The layers something is in, and the layers it blocks on or notices. One bit for each layer. */
+  layer, mask,
+  size,
+}
+
+export enum Flag {
+  visible = 1,
+  /** A solid blocks and an area notices only while active. */
+  active = 2,
+  /** Draws the children by how far down they stand. */
+  sorted = 4,
+  flipped = 8,
+  playing = 16,
+  /** A shape whose box has to be measured again. */
+  changed = 32,
+}
+
+/** One row for each picture to draw, in drawing order. */
+export enum Draw { sheet, cell, x, y, scaleX, scaleY, size }
+
+/** What happened in an update. `enter` and `leave` have an area and a character, `end` has a sprite. */
+export enum Happened { enter, leave, end }
+export enum Event { what, node, other, size }
