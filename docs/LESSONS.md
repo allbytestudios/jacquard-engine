@@ -144,6 +144,20 @@ This works at once, without asking for a name. Names are optional, for people wh
 
 A host that wants to save elsewhere can pass its own `{ load(), save(id, topic) }` to `LessonProgress.open`.
 
+### When a lesson becomes a notebook
+
+`withEarlier` lets a notebook go on from what someone did in the old lesson with the same id: passed tasks, and their changed programs. It only reads the old progress.
+
+```ts
+import { withEarlier } from "@jacquard-engine/studio/src/lessons/earlier";
+const store = withEarlier(await browserStore(device.person?.id), device.progress(), versions);
+```
+
+- Use this store for `mountNotebook` and for `progressIn`, or a list shows other numbers than the notebook.
+- `versions` says which test problems stood in for each other: `{ Q1: [["travel-cost", "money-left"], ...] }`. That is `lesson.test.map((group) => group.map(({ id }) => id))` for each old lesson, worked out when the site is built, so that the page doesn't load the old lessons.
+- It works by name: a title in a notebook needs the id of the old task. A right answer about what an example prints counts, also without its change. Tests that are new in the notebook still have to be passed.
+- `device.add(name, { keep: true })` and `device.remove(id)` cover notebooks too.
+
 ## Trying it
 
 `npm run dev`, then open `#lesson/D2`: the same notebook, without the website around it.

@@ -126,8 +126,8 @@ below. Books are named like college courses: the hundreds are the level, the las
   (`MAX_GUESSES`); every other `const` next to where it's used. Chapter 4 compares `const` with `readonly`. Conventions in a team come in 203.
 - **R2 teaches print debugging as the method that you can always fall back on** (the owner, 2026-12-31): print the value here, then there, until you see where it goes wrong.
   - Exercise: a value goes through a row of black box functions, whose insides can't be opened, and comes out as `null`. The learner adds `console.log` between them, finds the one
-    function that causes it, and comments out only that call. The check: exactly one call is commented out, it's the right one, and the value is no longer `null`. Another
-    function is broken each time, so guessing doesn't work.
+    function that causes it, and comments out only that call. The check: exactly one call is commented out, it's the right one, and the value is no longer `null`. This exercise comes once.
+  - A second exercise: a larger object is passed through several functions, and the learner prints one of its fields to see where it changes.
   - Then a longer row, where printing in the middle first halves the search. Last, the function opens and the learner fixes it: commenting out finds the place, but isn't the repair.
   - Label every print (`after addBonus`), and take them out afterwards. That printing can hide a bug between threads is for 405.
   - The lesson quotes Kernighan, *UNIX for Beginners*: "The most effective debugging tool is still careful thought, coupled with judiciously placed print statements." MIT's reading 13 covers it too, and may be adapted.

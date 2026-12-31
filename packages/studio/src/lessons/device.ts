@@ -51,9 +51,13 @@ export class Device {
     const person = { id, name: cleanName(name) };
     await this.records.put(`person/${id}`, person);
     if (keep) {
-      for (const [topic, record] of Object.entries(await this.records.all(prefix(NOBODY)))) {
-        await this.records.put(prefix(id) + topic, record);
-        await this.records.remove(prefix(NOBODY) + topic);
+      for (const kind of KINDS) {
+        const from = prefix(NOBODY, kind), to = prefix(id, kind);
+        await this.saveWaiting(from);
+        for (const [topic, record] of Object.entries(await this.records.all(from))) {
+          await this.records.put(to + topic, record);
+          await this.records.remove(from + topic);
+        }
       }
       for (const key of studioKeys(NOBODY)) {
         write(key.replace("::", `:${id}:`), read(key)!);
@@ -75,7 +79,11 @@ export class Device {
 
   /** Deletes someone with all their progress and changed game files. This can't be undone, so ask first. */
   async remove(id: string): Promise<void> {
-    for (const topic of Object.keys(await this.records.all(prefix(id)))) await this.records.remove(prefix(id) + topic);
+    for (const kind of KINDS) {
+      const start = prefix(id, kind);
+      for (const key of keysFrom(WAITING[kind] + start)) write(key, "");
+      for (const topic of Object.keys(await this.records.all(start))) await this.records.remove(start + topic);
+    }
     for (const key of studioKeys(id)) write(key, "");
     if (id === NOBODY) return;
     await this.records.remove(`person/${id}`);
@@ -84,15 +92,22 @@ export class Device {
     if (this.chosen === id) this.choose(NOBODY);
   }
 
+  /** Puts copies in the database that were still waiting when a page closed. */
+  private async saveWaiting(start: string): Promise<void> {
+    for (const waiting of Object.values(WAITING)) {
+      for (const key of keysFrom(waiting + start)) {
+        await this.records.put(key.slice(waiting.length), JSON.parse(read(key)!));
+        write(key, "");
+      }
+    }
+  }
+
   /** Where the progress of the person who is learning now is kept. */
   progress(): ProgressStore {
     const start = prefix(this.chosen);
     return {
       load: async () => {
-        for (const key of keysFrom(UNSAVED + start)) {
-          await this.records.put(key.slice(UNSAVED.length), JSON.parse(read(key)!));
-          write(key, "");
-        }
+        await this.saveWaiting(start);
         return (await this.records.all(start)) as Record<string, TopicRecord>;
       },
       // The database needs a moment, which it doesn't get when the page is closing. So a copy waits here until it is done.
@@ -107,7 +122,12 @@ export class Device {
   }
 }
 
-const prefix = (person: string) => `topic/${person}/`;
+/** Lessons and notebooks. Notebooks are kept by `browserStore` in the notebook package, under these names. */
+const KINDS = ["topic", "notebook"] as const;
+/** What copies in localStorage begin with. */
+const WAITING = { topic: UNSAVED, notebook: "unsaved:" } as const;
+
+const prefix = (person: string, kind: (typeof KINDS)[number] = "topic") => `${kind}/${person}/`;
 
 function cleanName(name: string): string {
   const clean = name.trim().slice(0, 40);
