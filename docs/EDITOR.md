@@ -1,6 +1,6 @@
 # Design: nodes, scenes and the visual editor
 
-Status: 2026-12-30. Steps A and B are built (section 5). The rest is a design.
+Status: 2026-12-30. Steps A, B and C are built (section 5). The rest is a design.
 
 **The owner's direction:** everything happens in the browser: writing code, making the game and running it. Import a sprite sheet and say how many frames it
 has. See the animation and control its timing. Draw collision shapes at the size of the sprite, and over a background. Place backgrounds and assets, each
@@ -195,6 +195,14 @@ matched the earlier TypeScript version in 300,000 random moves, and that version
 - A project is kept in the browser (IndexedDB) and saved as one JSON file with its pictures inside. Pictures from an address are refused, so a project can't call other sites.
 - Not yet: names on frames that a script can react to, colors to make see-through, two tabs at the same time (the last one to change something wins).
 - A site that shows the editor needs `'wasm-unsafe-eval'` in its policy, and `data:` for pictures.
+
+**Step C was built on 2026-12-30,** in the same editor. An **object** is a small scene of its own: a picture or animation with its shapes, or a character with its feet. Rooms can hold it as they hold any scene.
+- Rectangle, circle and outline; solid or area. Drag shapes, corners and lines, nudge with the arrow keys (10 pixels with Shift), or type numbers. Dragging keeps to whole pixels.
+- The first guess: the lowest third of the picture is solid, and a character's feet are a circle about half as wide as the body.
+- An object has a size, because pictures from different places are often drawn at different sizes. Its shapes grow along.
+- "Try it" puts the object in a room with someone to walk with: the project's own character, or a drawn figure. It draws the shapes over the game and says which area he is in.
+- Scripts don't run there, because the editor has no code yet. They stay in the file.
+- Not yet: capsules, "outline from the picture", other shapes for single frames, and choosing layers.
 
 Measured in Node on the owner's computer, in milliseconds for one update of characters that each have a shape and an animation:
 

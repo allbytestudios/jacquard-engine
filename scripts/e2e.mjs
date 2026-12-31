@@ -1377,7 +1377,7 @@ async function animatesASheet() {
 
   // Walking around happens in the engine.
   await press("Walk around");
-  const game = page.locator(".jq-walk canvas");
+  const game = page.locator(".jq-walk canvas").first();
   await settled(game);
   const still = (await game.screenshot()).toString("base64");
   await page.keyboard.down("ArrowRight");
@@ -1404,6 +1404,110 @@ async function animatesASheet() {
   await page.getByLabel("Project to open").setInputFiles({ name: "copy.json", mimeType: "application/json", buffer: Buffer.from(copy) });
   await page.locator(".jq-inside").first().waitFor();
   assert.deepEqual(await saved(), before);
+  assert.deepEqual(errors, []);
+}
+
+/** A table gets its shapes in the editor, and someone walks around it. */
+async function shapesATable() {
+  const { page, errors, shot, press } = await open({ wasm: true });
+  await page.goto("http://localhost:4173/#editor");
+  const field = (name) => page.getByRole("spinbutton", { name, exact: true });
+  const saved = () => page.evaluate(() => new Promise((resolve) => {
+    const opening = indexedDB.open("jacquard");
+    opening.onsuccess = () => {
+      const reading = opening.result.transaction("records").objectStore("records").get("editor/project");
+      reading.onsuccess = () => { opening.result.close(); resolve(JSON.parse(reading.result)); };
+    };
+  }));
+  const parts = async () => (await saved()).scenes.table.children;
+  const png = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 48 }), draw = canvas.getContext("2d");
+    draw.fillStyle = "#5e3c22";
+    for (const x of [4, 54]) draw.fillRect(x, 20, 6, 26);
+    draw.fillStyle = "#8a5a34";
+    draw.fillRect(0, 4, 64, 24);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByLabel("Pictures to import").setInputFiles({ name: "table.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await press("New object");
+  // The first guess is the lowest third, measured from the feet.
+  assert.deepEqual((await parts())[1], { kind: "Solid", name: "solid", children: [{ kind: "Shape", y: -7, box: [64, 14] }] });
+
+  // Places on the canvas, from places measured from the feet.
+  const canvas = page.locator(".jq-shape-canvas"), box = await settled(canvas);
+  const zoom = Math.min(Math.floor(Math.min((box.width - 80) / 64, (box.height - 80) / 42)), 12);
+  const at = (x, y) => [box.x + box.width / 2 + x * zoom, box.y + box.height / 2 + (y + 21) * zoom];
+  const drag = async (from, to) => {
+    await page.mouse.move(...at(...from));
+    await page.mouse.down();
+    await page.mouse.move(...at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2));
+    await page.mouse.move(...at(...to));
+    await page.mouse.up();
+  };
+  const solid = async () => (await parts())[1].children[0];
+  await drag([32, -14], [30, -20]);
+  assert.deepEqual(await solid(), { kind: "Shape", x: -1, y: -10, box: [62, 20] }, "a corner is dragged");
+  await drag([0, -5], [1, -5]);
+  assert.deepEqual(await solid(), { kind: "Shape", y: -10, box: [62, 20] }, "the shape is dragged");
+  await page.keyboard.press("ArrowUp");
+  assert.equal((await solid()).y, -11);
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Control+z");
+  assert.deepEqual(await solid(), { kind: "Shape", x: -1, y: -10, box: [62, 20] }, "the arrow key and the drag are one step each");
+  await field("Width").fill("60");
+  await field("Middle, across").fill("0");
+  await field("Height").fill("20");
+  await field("Height").press("Tab");
+
+  // An outline gets a corner, and loses it again.
+  await page.getByRole("combobox", { name: "Form" }).click();
+  await page.getByRole("option", { name: "Outline" }).click();
+  await drag([0, -20], [0, -26]);
+  assert.deepEqual((await solid()).outline, [[-30, -20], [0, -26], [30, -20], [30, 0], [-30, 0]]);
+  await shot("editor-outline");
+  await drag([0, -26], [0, 10]);
+  await page.getByText("The lines cross").waitFor();
+  await page.keyboard.press("Delete");
+  assert.deepEqual((await solid()).outline, [[-30, -20], [30, -20], [30, 0], [-30, 0]]);
+
+  // One area around the table, and one inside the solid, where nobody can come.
+  await press("Area");
+  await page.getByLabel("Name of the area").fill("reach");
+  await page.getByLabel("Name of the area").press("Enter");
+  await press("Area");
+  await page.getByLabel("Name of the area").fill("core");
+  await page.getByLabel("Name of the area").press("Enter");
+  for (const [name, value] of [["Middle, down", -10], ["Width", 16], ["Height", 6]]) await field(name).fill(String(value));
+  await field("Height").press("Tab");
+  assert.deepEqual((await parts()).slice(2).map(({ kind, name }) => [kind, name]), [["Area", "reach"], ["Area", "core"]]);
+  await shot("editor-shapes");
+
+  // He starts at the left. Walking along the table, he is noticed near it, and stopped by it.
+  const notice = page.locator(".jq-walk-foot p");
+  const walkInto = async (name) => {
+    await press("Try it");
+    const game = await settled(page.locator(".jq-walk canvas").first());
+    assert.deepEqual(await page.locator(".jq-walk-lines").boundingBox(), game, "the shapes are drawn exactly over the game");
+    await page.keyboard.down("ArrowRight");
+    const seen = new Set();
+    for (let i = 0; i < 15; i++) {
+      await page.waitForTimeout(100);
+      seen.add(await notice.textContent());
+    }
+    await page.keyboard.up("ArrowRight");
+    await shot(name);
+    await page.keyboard.press("Escape");
+    await notice.waitFor({ state: "detached" });
+    return [...seen].filter(Boolean);
+  };
+  assert.deepEqual(await walkInto("editor-try"), ["In the area reach"]);
+  await page.locator(".jq-purpose-solid").click();
+  await press("Delete shape");
+  assert.ok((await walkInto("editor-try-open")).includes("In the area reach and core"), "without the solid, he walks through");
+
+  // The sheet can't be deleted while the table shows it.
+  await page.getByRole("button", { name: "table", exact: true }).first().click();
+  await press("Delete sheet");
+  await page.getByText("This sheet is used by the scene table.").waitFor();
   assert.deepEqual(errors, []);
 }
 
@@ -1459,7 +1563,7 @@ async function walksInARoom() {
 
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet, shapesATable]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

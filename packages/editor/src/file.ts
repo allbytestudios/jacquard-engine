@@ -1,6 +1,6 @@
 // A project as one file, to keep a copy of or to give to someone.
-import { FileError, World, type ProjectFile } from "@jacquard-engine/world";
-import type { Project } from "./project";
+import { FileError, World, type NodeFile, type ProjectFile } from "@jacquard-engine/world";
+import { freeName, type Project } from "./project";
 
 const FORMAT = "jacquard-project";
 /** Pictures are only accepted as data inside the file, never as an address somewhere else. */
@@ -26,10 +26,20 @@ export async function readProject(text: string): Promise<Project> {
   return project;
 }
 
-/** The engine reads the sheets and animations, so its checks are the only ones. */
+export function withoutScripts(node: NodeFile): NodeFile {
+  if (typeof node !== "object" || node === null || Array.isArray(node)) return node; // the engine says what is wrong
+  const { scripts: _, ...rest } = node;
+  return Array.isArray(rest.children) ? { ...rest, children: rest.children.map(withoutScripts) } : rest;
+}
+
+/** The engine reads the sheets, animations and scenes, so its checks are the only ones. */
 async function checkProject({ files, pictures }: Project): Promise<void> {
-  await World.open({ project: { ...files, scenes: { empty: {} } }, start: "empty" });
-  if (typeof files.scenes !== "object" || files.scenes === null) throw new FileError("scenes", "expected { }");
+  if (typeof files.scenes !== "object" || files.scenes === null || Array.isArray(files.scenes)) throw new FileError("scenes", "expected { }");
+  // Scripts are code, which the editor doesn't have.
+  const scenes = Object.fromEntries(Object.entries(files.scenes).map(([name, scene]) => [name, withoutScripts(scene)]));
+  const start = freeName("empty", scenes);
+  const world = await World.open({ project: { ...files, scenes: { ...scenes, [start]: {} } }, start });
+  for (const name of Object.keys(scenes)) world.add(name).remove();
   for (const [name, picture] of Object.entries(pictures)) {
     if (typeof picture !== "string" || !PICTURE.test(picture)) throw new FileError(`picture ${name}`, "expected a PNG, JPEG or WebP inside the file");
   }

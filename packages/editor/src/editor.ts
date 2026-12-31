@@ -1,8 +1,8 @@
-// The editor for sprite sheets and animations.
+// The editor for sprite sheets, animations and the shapes of objects.
 import { cellSize } from "@jacquard-engine/core";
 import { openRecords, type Records } from "@jacquard-engine/studio/src/lessons/records";
 import { button, choose, element, icon } from "@jacquard-engine/studio/src/ui";
-import { ArrowLeft, Compass, Download, FilePlus, Film, FolderOpen, Footprints, Image as ImageIcon, ImagePlus, Plus, Redo2, Undo2, X } from "lucide";
+import { ArrowLeft, Compass, Download, FilePlus, Film, FolderOpen, Footprints, Image as ImageIcon, ImagePlus, Plus, Redo2, Shapes, Undo2, UserRound, X } from "lucide";
 import { animationPanel, walkingSpeed } from "./animation-panel";
 import { guessFeet, guessGrid, isEmptyCell, shareFeet } from "./cut";
 import { askDirections, hasDirection } from "./directions";
@@ -11,11 +11,13 @@ import { nameField } from "./fields";
 import { readProject, writeProject } from "./file";
 import { History } from "./history";
 import { Pictures, readAsAddress, TYPES } from "./pictures";
-import { addDirections, addSet, addSheet, emptyProject, freeName, putAnimation, removeSet, renameSet, type Project } from "./project";
+import { addDirections, addSet, addSheet, cellOf, emptyProject, framesOf, freeName, putAnimation, removeSet, renameSet, scenesWith, splitName, type Project } from "./project";
 import { sheetPanel } from "./sheet-panel";
-import { walkAround, walkingSet } from "./walk";
+import { objectPanel } from "./object-panel";
+import { addObject, animatedThing, filledPart, guessBase, guessFeetCircle, person, thing } from "./objects";
+import { openRoom, walkingSet, type RoomOptions } from "./room";
 
-export type Selection = { kind: "sheet"; name: string } | { kind: "set"; set: string } | { kind: "animation"; set: string; name: string } | undefined;
+export type Selection = { kind: "sheet"; name: string } | { kind: "set"; set: string } | { kind: "animation"; set: string; name: string } | { kind: "object"; name: string } | undefined;
 
 /** What the panels may use. */
 export interface Shared {
@@ -40,6 +42,7 @@ export interface Panel {
 const SAVED = "editor/";
 /** Frames up to this high are taken for pixel art, which stays sharp when it is enlarged. */
 const PIXEL_ART = 128;
+const NOT_ALL = "Walking needs all eight directions, such as walk-down and walk-upLeft. Open a sheet and choose “Eight directions”.";
 
 export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): void } = {}): Promise<{ destroy(): void }> {
   const records = await openRecords();
@@ -101,19 +104,20 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
   const importButton = () => button({ icon: ImagePlus, label: "Import pictures", variant: "brand", onClick: () => pictureInput.click() });
   const bar = element("div", "jq-bar",
     ...(onExit ? [button({ icon: ArrowLeft, label: "Back", iconOnly: true, onClick: onExit })] : []),
-    element("h1", "jq-title", "Sheets and animations"), undo, redo, importButton(),
+    element("h1", "jq-title", "Sprites and shapes"), undo, redo, importButton(),
     button({ icon: FilePlus, label: "New", onClick: () => void replaceWith(emptyProject(), "Start with an empty project?") }),
     button({ icon: FolderOpen, label: "Open", onClick: () => projectInput.click() }),
     button({ icon: Download, label: "Save a copy", hint: "Downloads the project as one file", onClick: saveCopy }), pictureInput, projectInput);
 
   // The list on the left
-  const sheetList = element("div", "jq-list"), setList = element("div", "jq-list");
+  const sheetList = element("div", "jq-list"), setList = element("div", "jq-list"), objectList = element("div", "jq-list");
   const side = element("nav", "jq-side", element("div", "jq-section", element("h3", "", "Sheets"), sheetList),
     element("div", "jq-section", element("h3", "", "Animations"), setList,
       button({ icon: Plus, label: "New set", onClick: () => {
         const set = freeName("character", history.now.files.animations ?? {});
         shared.edit((before) => addSet(before, set), undefined, { kind: "set", set });
-      } })));
+      } })),
+    element("div", "jq-section", element("h3", "", "Objects"), objectList));
   side.setAttribute("aria-label", "Project");
   const center = element("div", "jq-editor-center"), properties = element("div", "jq-editor-side");
   const kept = element("p", "jq-kept", records.lasting ? "Kept in this browser only. Save a copy now and then." : "This browser keeps nothing. Save a copy before you close the page.");
@@ -121,14 +125,14 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
 
   function refresh(): void {
     const { files } = history.now;
-    const there = (what: Selection) => what && (what.kind === "sheet" ? Object.hasOwn(files.sheets, what.name)
+    const there = (what: Selection) => what && (what.kind === "sheet" ? Object.hasOwn(files.sheets, what.name) : what.kind === "object" ? Object.hasOwn(files.scenes, what.name)
       : Object.hasOwn(files.animations ?? {}, what.set) && (what.kind === "set" || Object.hasOwn(files.animations![what.set]!, what.name)));
     if (!there(selection)) {
-      const set = selection && selection.kind !== "sheet" ? selection.set : undefined;
+      const set = selection && "set" in selection ? selection.set : undefined;
       const [first] = Object.keys(files.sheets);
       selection = set !== undefined && there({ kind: "set", set }) ? { kind: "set", set } : first === undefined ? undefined : { kind: "sheet", name: first };
     }
-    if (selection && selection.kind !== "sheet") lastSet = selection.set;
+    if (selection && "set" in selection) lastSet = selection.set;
     undo.disabled = !history.canUndo;
     redo.disabled = !history.canRedo;
     showLists();
@@ -147,7 +151,7 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
   }
 
   function showLists(): void {
-    const { sheets, animations = {} } = history.now.files;
+    const { sheets, animations = {}, scenes } = history.now.files;
     const item = (label: string, sign: typeof Film, to: NonNullable<Selection>, className = "") => {
       const link = element("button", `jq-link ${className}`, icon(sign), ` ${label}`);
       link.type = "button";
@@ -160,6 +164,8 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
     sheetList.replaceChildren(...Object.keys(sheets).map((name) => item(name, ImageIcon, { kind: "sheet", name })));
     setList.replaceChildren(...Object.entries(animations).flatMap(([set, all]) =>
       [item(set, Footprints, { kind: "set", set }), ...Object.keys(all).map((name) => item(name, Film, { kind: "animation", set, name }, "jq-inside"))]));
+    objectList.replaceChildren(...Object.entries(scenes).map(([name, scene]) => item(name, scene.kind === "Character" ? UserRound : Shapes, { kind: "object", name })));
+    if (Object.keys(scenes).length === 0) objectList.replaceChildren(element("p", "jq-note", "Make one from a sheet or a set."));
     if (focused) [...side.querySelectorAll<HTMLElement>(".jq-link")].find((link) => link.textContent === focused && link.ariaCurrent)?.focus();
   }
 
@@ -167,11 +173,15 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
     if (!selection) return emptyPanel();
     if (selection.kind === "sheet") {
       const { name } = selection;
-      return sheetPanel(shared, name, { animate: () => animate(name), directions: () => void makeDirections(name) });
+      return sheetPanel(shared, name, { animate: () => animate(name), directions: () => void makeDirections(name), object: () => makeThing(name) });
+    }
+    if (selection.kind === "object") {
+      const { name } = selection;
+      return objectPanel(shared, name, { tryIt: () => void room({ object: name }) });
     }
     if (selection.kind === "animation") {
       const { set, name } = selection;
-      return animationPanel(shared, set, name, { walk: () => void walk(set, name) });
+      return animationPanel(shared, set, name, { walk: () => void walk(set, name), object: () => makeAnimatedThing(set, name) });
     }
     return setPanel(selection.set);
   }
@@ -195,7 +205,12 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
         element("p", "", "A set has all animations of one character. Choose a sheet on the left, and make animations from it. They go into the set that was open last.")),
       side: element("div", "jq-properties", element("h2", "", "Set of animations"), name.element,
         element("div", "jq-actions", button({ icon: Footprints, label: "Walk around", onClick: () => void walk(set, "") }),
-          button({ icon: X, label: "Delete set", onClick: () => shared.edit((before) => removeSet(before, set)) }))),
+          button({ icon: UserRound, label: "New character", hint: "Someone who walks with these animations", onClick: () => makePerson(set) }),
+          button({ icon: X, label: "Delete set", onClick: () => {
+            const uses = scenesWith(history.now, set);
+            if (uses.length > 0) say(`${uses.join(", ")} shows this set. Delete that first.`);
+            else shared.edit((before) => removeSet(before, set));
+          } }))),
       refresh: () => name.set(set),
     };
   }
@@ -229,12 +244,40 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
 
   async function walk(set: string, name: string): Promise<void> {
     const animations = walkingSet(history.now, set, name);
-    if (!animations) return say("Walking needs all eight directions, such as walk-down and walk-upLeft. Open a sheet and choose “Eight directions”.");
+    if (!animations) return say(NOT_ALL);
+    await room({ walk: { animations, speed: walkingSpeed() } });
+  }
+
+  async function room(options: RoomOptions): Promise<void> {
     try {
-      await walkAround(root, history.now, pictures, animations, walkingSpeed());
+      say(await openRoom(root, history.now, pictures, options) ?? "");
     } catch (error) {
       say((error as Error).message);
     }
+  }
+
+  /** The filled part of one frame, for the first guess of a shape. */
+  const filled = (sheet: string, cell: number) => filledPart(pictures.of(history.now, sheet).pixels, history.now.files.sheets[sheet]!, cell);
+  /** Names of objects have no slash, because scripts find nodes with paths such as `things/table`. */
+  const objectName = (name: string) => freeName(name.replaceAll("/", "-"), history.now.files.scenes);
+
+  function makeThing(sheet: string): void {
+    const name = objectName(sheet);
+    shared.edit((before) => addObject(before, name, thing(sheet, guessBase(filled(sheet, 0)))), undefined, { kind: "object", name });
+  }
+
+  function makeAnimatedThing(set: string, animation: string): void {
+    const file = history.now.files.animations![set]![animation]!, name = objectName(animation);
+    const base = guessBase(filled(file.sheet, cellOf(framesOf(history.now, file)[0]!)));
+    shared.edit((before) => addObject(before, name, animatedThing(set, animation, base)), undefined, { kind: "object", name });
+  }
+
+  function makePerson(set: string): void {
+    const all = history.now.files.animations![set]!;
+    const file = Object.entries(all).find(([animation]) => splitName(animation).direction === "down")?.[1];
+    if (!file || !walkingSet(history.now, set)) return say(NOT_ALL);
+    const name = objectName(set), feet = guessFeetCircle(filled(file.sheet, cellOf(framesOf(history.now, file)[0]!)));
+    shared.edit((before) => addObject(before, name, person(set, feet, walkingSpeed())), undefined, { kind: "object", name });
   }
 
   async function importPictures(files: File[]): Promise<void> {

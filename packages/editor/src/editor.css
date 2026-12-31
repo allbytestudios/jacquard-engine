@@ -47,4 +47,18 @@
 .jq-foot p { margin: 0; }
 .jq-kept { color: var(--wa-color-text-quiet); }
 .jq-direction-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.jq-shape-view { position: relative; flex: 1; min-height: 0; background: #0d1628; }
+.jq-shape-canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.jq-shape-canvas:focus-visible { outline: 2px solid #5b7bb4; outline-offset: -2px; }
+.jq-properties .jq-list { margin: 0; }
+.jq-properties .jq-link { width: 100%; padding: 4px 6px; color: inherit; }
+.jq-purpose-solid svg { color: #ff8a5b; }
+.jq-purpose-area svg { color: #4ecdc4; }
+.jq-purpose-feet svg { color: #ffd166; }
+.jq-shape-fields { margin: 0 12px; padding: 12px 0; border-top: 1px solid var(--wa-color-surface-border); }
+/* As wide as the game in it, so that the shapes are drawn exactly over it. */
+.jq-walk { position: relative; width: fit-content; max-width: 100%; }
 .jq-walk canvas { border-radius: 8px; }
+.jq-walk-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.jq-walk-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.jq-walk-foot p { margin: 0; }

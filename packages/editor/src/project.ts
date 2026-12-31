@@ -14,7 +14,7 @@ export const FRAMES_PER_SECOND = 10;
 
 export const emptyProject = (): Project => ({ files: { sheets: {}, animations: {}, scenes: {} }, pictures: {} });
 
-function change(project: Project, edit: (files: ProjectFile & { animations: NonNullable<ProjectFile["animations"]> }) => void): Project {
+export function change(project: Project, edit: (files: ProjectFile & { animations: NonNullable<ProjectFile["animations"]> }) => void): Project {
   const files = structuredClone(project.files);
   edit(Object.assign(files, { animations: files.animations ?? {} }));
   return { ...project, files };
@@ -31,7 +31,7 @@ function rename<T>(all: Record<string, T>, from: string, to: string): Record<str
   return Object.fromEntries(Object.entries(all).map(([name, value]) => [name === from ? to : name, value]));
 }
 
-function eachNode(files: ProjectFile, visit: (node: NodeFile) => void): void {
+export function eachNode(files: ProjectFile, visit: (node: NodeFile) => void): void {
   const go = (node: NodeFile) => {
     visit(node);
     node.children?.forEach(go);
@@ -145,7 +145,19 @@ export function putAnimation(project: Project, set: string, name: string, animat
 }
 
 export function renameAnimation(project: Project, set: string, from: string, to: string): Project {
-  return change(project, (files) => (files.animations[set] = rename(files.animations[set]!, from, to)));
+  return change(project, (files) => {
+    files.animations[set] = rename(files.animations[set]!, from, to);
+    eachNode(files, (node) => { if (node.animations === set && node.play === from) node.play = to; });
+  });
+}
+
+/** The scenes that show a set of animations, or that start with one of them. */
+export function scenesWith({ files }: Project, set: string, name?: string): string[] {
+  return Object.entries(files.scenes).filter(([scene, root]) => {
+    let uses = false;
+    eachNode({ ...files, scenes: { [scene]: root } }, (node) => { uses ||= node.animations === set && (name === undefined || node.play === name); });
+    return uses;
+  }).map(([scene]) => scene);
 }
 
 export function removeAnimation(project: Project, set: string, name: string): Project {

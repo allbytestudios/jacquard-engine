@@ -1,12 +1,12 @@
 import { cellBox } from "@jacquard-engine/core";
 import { button, element, icon } from "@jacquard-engine/studio/src/ui";
 import type { AnimationFile } from "@jacquard-engine/world";
-import { ArrowLeft, ArrowRight, Compass, Footprints, Pause, Play, StepBack, StepForward, X } from "lucide";
+import { ArrowLeft, ArrowRight, Compass, Footprints, Pause, Play, Shapes, StepBack, StepForward, X } from "lucide";
 import type { Panel, Shared } from "./editor";
 import { nameField, numberField, selectField, switchField } from "./fields";
 import { Preview } from "./preview";
 import {
-  cellOf, FRAMES_PER_SECOND, framesOf, lengthOf, moveFrame, otherDirections, putAnimation, removeAnimation, renameAnimation, secondsOf, setSeconds, shareTiming, splitName,
+  cellOf, FRAMES_PER_SECOND, framesOf, lengthOf, moveFrame, otherDirections, putAnimation, removeAnimation, renameAnimation, scenesWith, secondsOf, setSeconds, shareTiming, splitName,
   useSheet, type Frame, type Repeat,
 } from "./project";
 import { SheetView } from "./sheet-view";
@@ -17,7 +17,7 @@ const looks = { speed: 1, before: false, moving: false, walking: 100 };
 export const walkingSpeed = (): number => looks.walking;
 
 /** The frames of an animation and their timing, with a preview. */
-export function animationPanel(shared: Shared, set: string, name: string, actions: { walk(): void }): Panel {
+export function animationPanel(shared: Shared, set: string, name: string, actions: { walk(): void; object(): void }): Panel {
   const animation = (): AnimationFile => shared.project.files.animations![set]![name]!;
   const frames = () => framesOf(shared.project, animation());
   const put = (change: (before: AnimationFile, frames: Frame[]) => Partial<AnimationFile>, group?: string) => shared.edit((before) => {
@@ -191,7 +191,12 @@ export function animationPanel(shared: Shared, set: string, name: string, action
       element("h2", "", "Walking"), moving.element, walking.element, distance.element,
       element("div", "jq-actions",
         button({ icon: Footprints, label: "Walk around", onClick: actions.walk }),
-        button({ icon: X, label: "Delete animation", onClick: () => shared.edit((old) => removeAnimation(old, set, name)) }))),
+        button({ icon: Shapes, label: "New object", hint: "Something that shows this animation, and its shapes", onClick: actions.object }),
+        button({ icon: X, label: "Delete animation", onClick: () => {
+          const uses = scenesWith(shared.project, set, name);
+          if (uses.length > 0) shared.say(`${uses.join(", ")} shows this animation. Delete that first.`);
+          else shared.edit((old) => removeAnimation(old, set, name));
+        } }))),
     refresh() {
       const now = animation();
       chosen = Math.min(chosen, frames().length - 1);
