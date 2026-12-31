@@ -116,7 +116,7 @@ function chapter(id: number, title: string, parts: Record<string, Entry[]>, [gam
 
 /** The first book in the new division, decided by the owner on 2026-12-30. Its last chapter is completed with Snake. */
 export const programming101: { title: string; about: string; chapters: Book[] } = {
-  title: "Programming 101",
+  title: "Software Development Fundamentals",
   about: "Introduction to programming",
   chapters: [
     chapter(1, "First steps", {
@@ -129,7 +129,7 @@ export const programming101: { title: string; about: string; chapters: Book[] } 
         ["Q4", "Loops"],
       ],
     }, ["rock-paper-scissors", "Rock, paper, scissors"]),
-    chapter(2, "Data", {
+    chapter(2, "Strings and arrays", {
       Lessons: [
         ["D1", "Strings"],
         ["D2", "Arrays"],

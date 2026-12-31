@@ -552,7 +552,7 @@ describe("opening the next book", () => {
   it("is one book with six chapters in a preview, while visitors keep the four books and the old names", () => {
     expect(course).toEqual(programming101.chapters);
     expect(course.map(({ label, title, milestone }) => `${label} ${title}: ${milestone.id}`)).toEqual([
-      "Chapter 1 First steps: rock-paper-scissors", "Chapter 2 Data: guess-the-word", "Chapter 3 Types and functions: guess-the-number",
+      "Chapter 1 First steps: rock-paper-scissors", "Chapter 2 Strings and arrays: guess-the-word", "Chapter 3 Types and functions: guess-the-number",
       "Chapter 4 Interfaces and objects: battleship", "Chapter 5 Reading and debugging: broken-game", "Chapter 6 Two larger games: snake",
     ]);
     expect([...topicsOf(course[2]!), course[2]!.milestone].map(({ number }) => number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `1.3.${n}`));

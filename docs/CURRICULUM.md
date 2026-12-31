@@ -40,6 +40,15 @@ Every topic is vetted twice:
   by line."), no "must hold" or "is there already". Say "string", not "a text"; "create a variable", "store", "fix". American spelling.
 - **Work like a professional:** driven by a spec, validated by tests (2026-12-30). Plain sentences lead; the technical spec comes after them, with
   what each part means. Specs get more technical slowly, over the whole first book.
+- **Engineering is organizing problems into the right spaces** (the owner, 2026-12-31). That means choosing the outside that should exist, by its size, the complexity
+  inside it, its relationship with other spaces, and how well it can be tested. When those are right, testing from the outside is simple, documents itself, and is
+  easy to extend and confirm, which is also what makes coding with AI work. It grows over three classes: 101 says what testing from the outside is and how to do
+  it; 201 how to choose the outside and which objects should exist at all; 301 how all the tests of a system fit together.
+- **The deeper the concept, the earlier and simpler it's introduced, and then it grows through the whole series** (the owner, 2026-12-31). Meeting a huge concept for the first time in an
+  advanced class is a miss; explaining its depth in an introduction is wrong too. Separating problems is the deepest one, and others, such as concurrency, need the same slow start.
+  - An early lesson gives it a sentence or two, or one small example, and says "we'll discuss this in more detail later".
+  - An advanced lesson starts from what they know: "as you recall from ...", with the name of that lesson and a link to it.
+  - `docs/TOPICS.md` has the table of these concepts, from first mention to full depth. Check it when planning a lesson: does it owe a first mention, or a look back?
 - **Concepts first, in any language, then the work in TypeScript** (2026-12-30). We use JavaScript and TypeScript because everything runs in the browser.
 - **A red line always means that the program won't compile, so it doesn't run** (2026-12-30). No other lines and no warnings. Linting comes in a later book.
 - **Say "array", not "list"** (2026-12-30), explained the first time as "a list of values". Older texts still have to follow.
@@ -95,12 +104,12 @@ column are MIT-licensed exercises or texts to adapt, from Exercism unless marked
 | **Later, not divided yet** | Algorithms, web, system design, graphics and motion, and anything else we collect | 5 |
 
 **New division, decided by the owner 2026-12-30** (`programming101` in `course.ts`; only in the preview until it is released). It replaces the books
-below. Books are named like college courses: the hundreds are the level, the last digit the topic. The first is **Programming 101**, and its chapters are:
+below. Books are named like college courses: the hundreds are the level, the last digit the topic. The first is **101 Software Development Fundamentals** (its name since 2026-12-31; it was Programming 101), and its chapters are:
 
 | Chapter | Contains | Milestone |
 |---|---|---|
 | 1 First steps | E1, E2, Q1 to Q4 | Rock, paper, scissors |
-| 2 Data | D1 Strings, D2 Arrays, D3 Arrays of arrays, D4 Objects (data only), D5 | Guess the word |
+| 2 Strings and arrays (was Data) | D1 Strings, D2 Arrays, D3 Arrays of arrays, D4 Objects (data only), D5 | Guess the word |
 | 3 Types and functions | T1 Types, T3, T4, T6; F1, F2, F4, F5 Writing test cases (was F5 and F6) | Guess the number |
 | 4 Interfaces and objects | O1 Maps, T2 Interfaces, F3 The shape of your data, T5; O2 Functions inside objects, B4 Many objects of one kind, O3 Keeping the inside private, O4 Testing from the outside | Battleship |
 | 5 Reading and debugging | R1 to R4 | A broken game to repair |
@@ -110,6 +119,29 @@ below. Books are named like college courses: the hundreds are the level, the las
 - A milestone gives the spec as numbered requirements, then the steps, then a check of every requirement. The finished game isn't shown before that.
 - Primitive types are named in Q1 and explained in T1. D5 becomes "null, undefined and NaN". T1 gives three questions for choosing a type: what does it
   mean, what would others expect, how much space does it take.
+- **O4 Testing from the outside** is the most important lesson of chapter 4. It teaches only what it is and how to do it: call the public functions, check what they
+  give back, and never look inside. The test must still pass after the inside is rewritten, and the learner sees that happen. It says in a sentence or two, no more, that this is a
+  critical part of strong engineering, also when working with AI, and that choosing the outside comes in a later class.
+- **`const`, to add to Q1** (the owner, 2026-12-31): why use it, when a `let` could just be left unchanged? It's a promise that the editor checks, and it tells the reader what
+  they can stop watching. It's like choosing a boolean when a number would work, or a small integer type when a 64-bit one would: any of them can work, and the right
+  tool for the job helps the next reader, makes a promise, and keeps things organized. Then the conventions: `const` first, `let` only when it must change; fixed settings together at the top, with names that explain the number
+  (`MAX_GUESSES`); every other `const` next to where it's used. Chapter 4 compares `const` with `readonly`. Conventions in a team come in 203.
+- **R2 teaches print debugging as the method that you can always fall back on** (the owner, 2026-12-31): print the value here, then there, until you see where it goes wrong.
+  - Exercise: a value goes through a row of black box functions, whose insides can't be opened, and comes out as `null`. The learner adds `console.log` between them, finds the one
+    function that causes it, and comments out only that call. The check: exactly one call is commented out, it's the right one, and the value is no longer `null`. Another
+    function is broken each time, so guessing doesn't work.
+  - Then a longer row, where printing in the middle first halves the search. Last, the function opens and the learner fixes it: commenting out finds the place, but isn't the repair.
+  - Label every print (`after addBonus`), and take them out afterwards. That printing can hide a bug between threads is for 405.
+  - The lesson quotes Kernighan, *UNIX for Beginners*: "The most effective debugging tool is still careful thought, coupled with judiciously placed print statements." MIT's reading 13 covers it too, and may be adapted.
+  - To build: a check for which calls are commented out, and functions that can be called but not opened.
+- **Breaking big problems down is for the advanced classes, not for 101** (the owner, 2026-12-31): as philosophy, it would only confuse beginners. In 101 it's at most a sentence or two in
+  Testing from the outside, and a short passage on the About page. 201 practices it on one small program (Choosing the outside); 301 opens with it and goes into detail. The owner's version, from
+  school: a problem that can't be stated on two sheets of paper must be broken down until each part fits on two sheets, and all the parts together solve the whole. Sources, checked:
+  - Ralph Peck, civil engineer: "If you can't reduce a difficult engineering problem to just one 8-1/2 x 11-inch sheet of paper, you will probably never understand it." (Quoted in
+    Dunnicliff and Young, *Ralph B. Peck, Educator and Engineer*, 2007, p. 114.) The closest to the owner's rule. The two-sheet wording wasn't found, so call it a saying.
+  - Descartes, 1637: "divide each of the difficulties under examination into as many parts as possible", then go from the simplest to the more complex.
+  - Harlan Mills at IBM: grow a program one page of code at a time; each page has a name and a job. Toyota's A3 report: the whole problem and its plan on one large sheet.
+  - Parnas, 1972 (*On the Criteria To Be Used in Decomposing Systems into Modules*): where you cut matters as much as how small the pieces are. That leads to choosing the outside.
 - **Programming 201** and up: advanced objects (abstract functions, inheritance, seams, stand-ins, table-driven tests, golden data sets lightly), design.
   Later: data analysis and data science, linting and coding with others (such as 202 or 203), compiled and interpreted languages in detail.
 - **Note for later: data analysis and machine learning design, probably a 300-level course** (the owner, 2026-12-30; since 2026-12-31 two classes, 307 and 407). Taught in a notebook in the style of Jupyter, as its own view next to the
