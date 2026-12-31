@@ -1480,10 +1480,8 @@ async function animatesASheet() {
   const game = page.locator(".jq-walk canvas").first();
   await settled(game);
   const still = (await game.screenshot()).toString("base64");
-  await page.keyboard.down("ArrowRight");
-  await page.waitForTimeout(500);
+  await holdInDialog(page, "ArrowRight", 0.5);
   await shot("editor-walk");
-  await page.keyboard.up("ArrowRight");
   assert.notEqual((await game.screenshot()).toString("base64"), still, "the character walked");
   await page.keyboard.press("Escape");
   await game.waitFor({ state: "detached" });
@@ -1601,13 +1599,11 @@ async function shapesATable() {
     await press("Try it");
     const game = await settled(page.locator(".jq-walk canvas").first());
     assert.deepEqual(await page.locator(".jq-walk-lines").boundingBox(), game, "the shapes are drawn exactly over the game");
-    await page.keyboard.down("ArrowRight");
     const seen = new Set();
     for (let i = 0; i < 15; i++) {
-      await page.waitForTimeout(100);
+      await holdInDialog(page, "ArrowRight", 0.1);
       seen.add(await notice.textContent());
     }
-    await page.keyboard.up("ArrowRight");
     await shot(name);
     await page.keyboard.press("Escape");
     await notice.waitFor({ state: "detached" });
@@ -1721,16 +1717,12 @@ async function buildsARoom() {
   const game = page.locator(".jq-walk canvas").first(), notice = page.locator(".jq-walk-foot p");
   assert.deepEqual(await page.locator(".jq-walk-lines").boundingBox(), await settled(game));
   await page.getByText("Show the shapes", { exact: true }).last().click();
-  const hold = async (key, ms) => {
-    await page.keyboard.down(key);
-    await page.waitForTimeout(ms);
-    await page.keyboard.up(key);
-  };
-  await hold("ArrowRight", 2000);
+  const hold = (key, seconds) => holdInDialog(page, key, seconds);
+  await hold("ArrowRight", 2);
   assert.equal(await notice.textContent(), "", "the table is in the way");
   await shot("editor-play");
-  await hold("ArrowDown", 200);
-  await hold("ArrowRight", 2000);
+  await hold("ArrowDown", 0.2);
+  await hold("ArrowRight", 2);
   await notice.getByText("In the area goal").waitFor();
   await page.keyboard.press("Escape");
   await notice.waitFor({ state: "detached" });
@@ -1783,15 +1775,14 @@ async function buildsARoom() {
   await press("Play");
   await settled(game);
   await page.getByText("Show the shapes", { exact: true }).last().click();
-  await hold("ArrowUp", 900);
-  await page.waitForTimeout(400);
-  await hold("ArrowRight", 1500);
+  await hold("ArrowUp", 1.3);
+  await hold("ArrowRight", 1.5);
   await shot("editor-garden");
   await page.locator("wa-dialog").getByRole("heading", { name: "garden" }).waitFor();
   // The garden has no goal to walk to, and he is far from where the first room would have stopped him.
   assert.equal(await notice.textContent(), "");
-  await hold("ArrowLeft", 1500);
-  await hold("ArrowUp", 900);
+  await hold("ArrowLeft", 1.5);
+  await hold("ArrowUp", 0.9);
   await page.keyboard.press("Escape");
   await notice.waitFor({ state: "detached" });
 
@@ -1807,6 +1798,36 @@ async function buildsARoom() {
   assert.deepEqual(errors, []);
 }
 
+/**
+ * Holds keys for this many seconds of the game, not of the clock on the wall: a slow computer may not draw a single frame in a short time.
+ * `find` gives the game in the page. `during` is called before the keys are let go.
+ */
+async function holdKeys(page, find, keys, seconds, during) {
+  const game = await page.evaluateHandle(find);
+  const play = (time) => game.evaluate(async ({ world, loop }, steps) => {
+    for (const end = world.steps + steps; world.steps < end;) {
+      const before = world.steps;
+      loop.stepOnce();
+      // In the dark between two rooms it waits for the pictures.
+      if (world.steps === before) await new Promise(requestAnimationFrame);
+    }
+  }, Math.round(time * 60));
+  await game.evaluate(({ loop }) => loop.pause());
+  for (const key of keys) await page.keyboard.down(key);
+  await play(seconds);
+  const seen = await during?.();
+  for (const key of keys) await page.keyboard.up(key);
+  await play(0.1);
+  await game.evaluate(({ loop }) => loop.resume());
+  return seen;
+}
+
+/** The same in the editor, for the game in its dialog. */
+async function holdInDialog(page, key, seconds) {
+  await page.waitForFunction(() => document.querySelector(".jq-walk")?.game);
+  await holdKeys(page, () => document.querySelector(".jq-walk").game, [key], seconds);
+}
+
 /** The clock, and a game played by hand that is played again exactly. */
 async function repeatsAGame() {
   const { page, errors } = await open({ wasm: true });
@@ -1814,8 +1835,9 @@ async function repeatsAGame() {
   await page.waitForFunction(() => window.room);
   const steps = () => page.evaluate(() => window.room.world.steps);
   for (const [keys, ms] of [[["KeyD"], 300], [["KeyS", "KeyA"], 500], [["KeyE"], 50], [["KeyW"], 250]]) {
+    const from = await steps();
     for (const key of keys) await page.keyboard.down(key);
-    await page.waitForTimeout(ms);
+    await page.waitForFunction((end) => window.room.world.steps >= end, from + Math.round(ms * 0.06));
     for (const key of keys) await page.keyboard.up(key);
   }
   await page.waitForTimeout(100);
@@ -1849,14 +1871,8 @@ async function walksInARoom() {
     const { x, y, scripts, children: [body] } = window.room.world.root.find("things/player");
     return { x, y, facing: scripts[0].facing, moving: body.animation.startsWith("walk") };
   });
-  const hold = async (keys, ms) => {
-    for (const key of keys) await page.keyboard.down(key);
-    await page.waitForTimeout(ms);
-    const during = await walker();
-    for (const key of keys) await page.keyboard.up(key);
-    await page.waitForTimeout(100);
-    return during;
-  };
+  /** Holds keys, and says how he was just before they were let go. */
+  const hold = (keys, seconds) => holdKeys(page, () => window.room, keys, seconds, walker);
   const start = await walker();
   // Not for a fixed time: on a busy computer he would reach the table.
   await page.keyboard.down("ArrowRight");
@@ -1873,11 +1889,11 @@ async function walksInARoom() {
   assert.deepEqual([box.width, box.height], [800, 600]);
   await shot("room");
   // The table is in the way, and he stands still in front of it.
-  const table = await hold(["KeyD"], 1200);
+  const table = await hold(["KeyD"], 1.2);
   assert.ok(Math.abs(table.x - -19) < 0.1, `stops at the table, not at ${table.x}`);
   assert.equal(table.moving, false);
   // Diagonally into the wall: he slides along it.
-  const slide = await hold(["KeyS", "KeyA"], 1500);
+  const slide = await hold(["KeyS", "KeyA"], 1.5);
   assert.ok(Math.abs(slide.y - 121) < 0.1 && slide.x < -100, `slides along the wall: ${slide.x}, ${slide.y}`);
   assert.equal(slide.facing, "downLeft");
   // The chest opens once, and only when he faces it.
@@ -1886,13 +1902,11 @@ async function walksInARoom() {
     Object.assign(player, { x: 120, y: -40 });
     player.scripts[0].facing = "down";
   });
-  await page.keyboard.press("KeyE");
-  await page.waitForTimeout(100); // a press belongs to the next step
+  await hold(["KeyE"], 0.05);
   assert.deepEqual(await page.evaluate(() => window.room.reports), []);
-  await hold(["KeyW"], 100);
+  await hold(["KeyW"], 0.1);
   await page.keyboard.press("KeyE");
-  await page.keyboard.press("KeyE");
-  await page.waitForTimeout(100);
+  await hold(["KeyE"], 0.05);
   assert.deepEqual(await page.evaluate(() => window.room.reports.splice(0)), ["chest opened"]);
   await shot("room-chest");
 
@@ -1902,7 +1916,7 @@ async function walksInARoom() {
     const { room, fade, camera, player } = window.room.world;
     return { room, fade, camera: camera.center, player: player.worldPosition };
   });
-  await hold(["KeyW"], 1500);
+  await hold(["KeyW"], 1.5);
   const outside = await place();
   assert.deepEqual([outside.room, outside.fade], ["yard", 0]);
   assert.ok(Math.abs(outside.player.x) < 1 && outside.player.y < -135, `stands at the house: ${outside.player.x}, ${outside.player.y}`);
@@ -1928,19 +1942,19 @@ async function walksInARoom() {
   await page.evaluate(() => window.room.audio.setVolume("surroundings", 0));
   await page.waitForTimeout(200);
   assert.ok(await loudness() < 0.0005, "its volume can be turned down");
-  await hold(["KeyS", "KeyD"], 1500);
-  await page.waitForTimeout(1500);
+  await hold(["KeyS", "KeyD"], 1.5);
+  await hold([], 1.5);
   const further = await place();
   assert.ok(further.player.x > 80, `walked away from the house: ${further.player.x}`);
   assert.ok(Math.hypot(further.camera.x - further.player.x, further.camera.y - further.player.y) < 1, "the camera caught up with him");
   await page.evaluate(() => Object.assign(window.room.world.player, { x: 590, y: 440 }));
-  await page.waitForTimeout(2000);
+  await hold([], 2);
   const corner = await place();
   assert.ok(Math.hypot(corner.camera.x - 400, corner.camera.y - 300) < 1, `stops at the corner: ${corner.camera.x}, ${corner.camera.y}`);
   await shot("yard-corner");
   // Back home. The chest there is still open, and the one in the yard was never opened.
   await page.evaluate(() => Object.assign(window.room.world.player, { x: 0, y: -100 }));
-  await hold(["KeyW"], 1200);
+  await hold(["KeyW"], 1.2);
   assert.equal((await place()).room, "room");
   assert.deepEqual(await page.evaluate(() => ({ reports: window.room.reports, open: window.room.world.root.find("things/chest").scripts[0].open, memory: [...window.room.world.memory.keys()] })),
     { reports: ["in the yard", "in the room"], open: true, memory: ["room/things/chest"] });
@@ -2028,6 +2042,19 @@ async function showsANotebook() {
   await cell(5).getByText("It does everything it should:").waitFor();
   await page.getByText("All 2 done").waitFor();
   assert.deepEqual(await events(), ["2/2", "2/2"]);
+
+  // Closed functions: how to use them is shown, and how they work isn't. A call can be commented out.
+  const closed = page.getByRole("region", { name: "Closed functions" });
+  assert.match(await closed.locator(".cm-content").innerText(), /\/\/ Adds ten\.\s+function addTen\(value: number\): number \| null \{ \/\* … \*\/ \}/);
+  assert.equal(await page.getByText("the mistake").count(), 0);
+  await run(6);
+  await cell(6).locator(".nb-output pre").getByText("null").waitFor();
+  await cell(6).getByText("The program still has a call that shouldn't be there.").waitFor();
+  await shot("notebook-closed");
+  await write(6, "let value: number | null = 1;\nvalue = addTen(value!);\n// value = double(value!);\nconsole.log(value);");
+  await page.keyboard.press("Control+Enter");
+  await cell(6).getByText("It does everything it should:").waitFor();
+  assert.deepEqual(await events(), ["2/2"]);
 
   // What was written and done is still there after a reload.
   await page.reload();

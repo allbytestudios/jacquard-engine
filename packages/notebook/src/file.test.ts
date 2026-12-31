@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileTestsOf, programsOf, readNotebook, writeNotebook, type Notebook } from "./index";
+import { fileTestsOf, outlineOf, programsOf, readNotebook, writeNotebook, type Notebook } from "./index";
 
 // Dummy notebooks: they only exist for these tests.
 const top = (more = "") => `---\njnote: 1\nid: dummy\ntitle: A dummy\n${more}---\n`;
@@ -46,6 +46,9 @@ it prints two lines
 the types are right
   allows c = 6;
   refuses c = "6";
+it calls the right ones
+  calls f, o.p
+  leaves out g
 another version works too
   swap f
     function f() {
@@ -111,6 +114,7 @@ describe("reading a notebook", () => {
       ["it is 5", [{ kind: "given", name: "a", value: "[1, 2]" }, { kind: "is", name: "c", value: "5" }, { kind: "true", question: "c > 4 && c < 6" }]],
       ["it prints two lines", [{ kind: "prints", text: 'a "b"' }, { kind: "prints", text: "c" }]],
       ["the types are right", [{ kind: "allows", code: "c = 6;" }, { kind: "refuses", code: 'c = "6";' }]],
+      ["it calls the right ones", [{ kind: "calls", names: ["f", "o.p"] }, { kind: "leaves", names: ["g"] }]],
       ["another version works too", [{ kind: "swap", name: "f", code: "function f() {\n\n  return 1;\n}" }, { kind: "is", name: "c", value: "1" }]],
     ]);
     const lines = every.split("\n");
@@ -129,6 +133,22 @@ describe("reading a notebook", () => {
 
   it("keeps HTML as the text that it is", () => {
     expect(read(`${top()}\n<b onclick="x()">hi</b>\n`).parts).toMatchObject([{ kind: "text", markdown: '<b onclick="x()">hi</b>' }]);
+  });
+});
+
+describe("a closed program", () => {
+  const closed = (after: string) => `${top()}## A {#a}\n\`\`\`ts closed\nfunction f() {}\n\`\`\`\n${after}`;
+
+  it("is above the others, is written as it was, and has no test", () => {
+    const source = closed("```ts\nf();\n```\n```test\nit calls\n  calls f\n```\n");
+    expect(writeNotebook(read(source))).toBe(source);
+    expect(programsOf(read(source)).map(({ program, above, tests }) => [program.closed, above.length, tests.length])).toEqual([[true, 0, 0], [undefined, 1, 1]]);
+    expect(readNotebook(closed("```test\nx\n  calls f\n```\n")).mistakes[0]!.message).toContain("A closed one can't have a test");
+  });
+
+  it("shows how to use its functions, and says what nobody would see", () => {
+    const code = "// For the author.\n\n// Adds one.\n// Always.\nfunction f(a: number): number {\n  return a + 1; // secret\n}\n\ninterface A { b: number }\nfunction g() {}\nconst hidden = 1;\n";
+    expect(outlineOf(code)).toEqual({ text: "// Adds one.\n// Always.\nfunction f(a: number): number { /* … */ }\n\ninterface A { b: number }\n\nfunction g() { /* … */ }", other: [11] });
   });
 });
 
@@ -185,14 +205,14 @@ describe("mistakes in a notebook", () => {
       "7: The name `#a` is already used on line 6.",
       "8: Titles start with `##`, `###` or `####`. The title of the whole notebook is at the top.",
     ]);
-    expect(mistakes("```js\n1\n```\n\n```ts\n1\n")).toEqual(["6: Blocks are marked `ts`, `ts solution` or `test`, and this one has `js`.", "10: This block has no end. Close it with a line of its own: ```"]);
+    expect(mistakes("```js\n1\n```\n\n```ts\n1\n")).toEqual(["6: Blocks are marked `ts`, `ts closed`, `ts solution` or `test`, and this one has `js`.", "10: This block has no end. Close it with a line of its own: ```"]);
     expect(mistakes("::: A\ntext\n::: B\n:::\n:::\n")).toEqual(["8: The fold from line 6 is still open. A fold can't have another one inside.", "10: This ends a fold, but none is open."]);
     expect(mistakes("::: A\ntext\n## B\n")).toEqual(["8: The fold from line 6 is still open. A fold can't have titles inside."]);
     expect(mistakes("text\n::: A\n")).toEqual(["7: This fold has no end. Close it with a line of its own: :::"]);
   });
 
   it("are found where a test or a solution has nothing it belongs to", () => {
-    expect(mistakes(`## A {#a}\n${test}`)).toEqual(["7: This test has no program above it, under the same title."]);
+    expect(mistakes(`## A {#a}\n${test}`)).toEqual(["7: This test has no program above it, under the same title. A closed one can't have a test."]);
     expect(mistakes(`## A\n${program}${test}`)).toEqual(["10: This test counts, so the title above it needs a name that never changes, such as `{#total}`."]);
     expect(mistakes(`## A {optional}\n### B\n${program}${test}`)).toEqual([]);
     expect(mistakes(`## A {optional}\n## B\n${program}${test}`)).toHaveLength(1);
@@ -205,10 +225,10 @@ describe("mistakes in a notebook", () => {
     const inTest = (body: string) => mistakes(`## A {#a}\n${program}\`\`\`test\n${body}\n\`\`\`\n`);
     expect(inTest("")).toEqual(["10: This test is empty."]);
     expect(inTest("  expect a is 1")).toEqual(["10: This test is empty.", "11: A case starts with its name, on a line that isn't indented."]);
-    expect(inTest("one\n  given a = 1")).toEqual(['11: The case "one" doesn\'t check anything. Add a line with `expect`, `prints`, `allows` or `refuses`.']);
+    expect(inTest("one\n  given a = 1")).toEqual(['11: The case "one" doesn\'t check anything. Add a line with `expect`, `prints`, `allows`, `refuses`, `calls` or `leaves out`.']);
     expect(inTest("one\n  prints blue\n  given a\n  wants a\n    expect a is 1\n  swap f\n  expect a is 1")).toEqual([
       '12: The line that it prints goes in double quotes: `prints "blue"`.', "13: A starting value looks like this: `given total = 5`.",
-      "14: A line in a case starts with given, expect, prints, allows, refuses or swap, not with `wants`.",
+      "14: A line in a case starts with given, expect, prints, allows, refuses, calls, leaves out or swap, not with `wants`.",
       "15: Lines in a case are indented by two spaces. Only the code after `swap` is indented further.",
       "16: Write the other version of `f` below this line, indented by four spaces.",
     ]);

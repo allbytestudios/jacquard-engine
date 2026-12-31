@@ -1,8 +1,9 @@
 // Shows a notebook on a page. The one way in for a site: everything else in this folder can change at any time.
 import { element, icon } from "@jacquard-engine/studio/src/parts";
 import { findTypeErrors, neededPrograms } from "@jacquard-engine/studio/src/tools";
-import { ChevronRight, CircleCheck, TriangleAlert } from "lucide";
+import { ChevronRight, CircleCheck, Lock, TriangleAlert } from "lucide";
 import { readNotebook, type Fold, type Inside, type Notebook } from "../file";
+import { outlineOf } from "../closed";
 import { pageRunner } from "../page";
 import { read } from "../read";
 import type { Runner } from "../run";
@@ -10,7 +11,7 @@ import { Session, type Item, type NotebookStore, type Progress } from "../sessio
 import { createCell, type Cell } from "./cell";
 import { readInline } from "../markdown";
 import type { Words } from "../words";
-import { mountCodeBox, type CodeBox, type CodeBoxOptions } from "./code-box";
+import { mountCodeBox, type CodeBox, type CodeBoxOptions, type ProgramAbove } from "./code-box";
 import { inline, showText, type OpenLink } from "./markdown";
 import "./notebook.css";
 
@@ -62,7 +63,10 @@ export async function mountNotebook(parent: HTMLElement, source: string, options
   const runner = options.runner ?? pageRunner(node);
   const { about } = notebook;
   const cells = new Map<Item, Cell>();
-  const solutions: CodeBox[] = [];
+  /** Code that is only shown. */
+  const shown: CodeBox[] = [];
+  /** The code of a closed program is known to those below it, for suggestions and types. */
+  const boxOf = (item: Item): ProgramAbove => (item.program!.closed ? { code: item.program!.code } : cells.get(item)!.box!);
   const titles = new Map<string, HTMLElement>();
   const signs: { items: Item[]; sign: HTMLElement }[] = [];
 
@@ -104,7 +108,16 @@ export async function mountNotebook(parent: HTMLElement, source: string, options
     if (part.kind === "program" && part.solution) {
       const box = element("div", "nb-solution");
       place.append(box);
-      solutions.push(mountCodeBox(box, { code: part.code, label: "Solution", readOnly: true, bare: true, ...topics, above: () => now?.above.map((other) => cells.get(other)!.box!) ?? [], ...(options.words && { words: options.words }) }));
+      shown.push(mountCodeBox(box, { code: part.code, label: "Solution", readOnly: true, bare: true, ...topics, above: () => now?.above.map(boxOf) ?? [], ...(options.words && { words: options.words }) }));
+      return;
+    }
+    if (part.kind === "program" && part.closed) {
+      now = undefined;
+      const box = element("section", "nb-closed", element("p", "nb-quiet", icon(Lock), " You can use these functions in your program, but you can't see how they work."));
+      box.setAttribute("aria-label", "Closed functions");
+      place.append(box);
+      const { above } = byLine.get(part.line)!;
+      shown.push(mountCodeBox(box, { code: outlineOf(part.code).text, label: "Closed functions", readOnly: true, bare: true, ...topics, above: () => above.map(boxOf), ...(options.words && { words: options.words }) }));
       return;
     }
     if (part.kind === "test" && part.file === undefined) {
@@ -121,7 +134,7 @@ export async function mountNotebook(parent: HTMLElement, source: string, options
         if ("error" in read(code, { bits: about.bits })) return undefined;
         return (await findTypeErrors({ source: code, above: neededPrograms(code, session.aboveOf(item)) })).problems;
       },
-      above: () => item.above.map((other) => cells.get(other)!.box!),
+      above: () => item.above.map(boxOf),
       onChange() {
         for (const other of session.dependingOn(item)) cells.get(other)?.markOld();
       },
@@ -192,7 +205,7 @@ export async function mountNotebook(parent: HTMLElement, source: string, options
     destroy() {
       stopped++;
       for (const cell of cells.values()) cell.destroy();
-      for (const box of solutions) box.destroy();
+      for (const box of shown) box.destroy();
       node.remove();
     },
   };

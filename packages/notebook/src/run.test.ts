@@ -63,6 +63,16 @@ describe("testing a program", () => {
     expect((await details("const a = 1;", swap("const thing = 1;")))[0]).toContain("Keep `thing`");
   });
 
+  it("knows which functions a program calls, and doesn't give away the wrong one", async () => {
+    const above = ["function a(n: number) { return n; }\nfunction b(n: number) { return null; }\nconst o = { c() {} };"];
+    const body = "right calls\n  calls a, o.c\n  leaves out b\n  expect n is 1";
+    const go = async (code: string) => (await details(code, body, { above }))[0];
+    expect(await go("let n: number | null = 1;\nn = a(n);\n// n = b(n);\no.c();\nconsole.log(\"b(n)\");")).toBe("");
+    expect(await go("let n: number | null = 1;\nn = a(n);\nn = b(n);\no.c();")).toBe("The program still has a call that shouldn't be there.");
+    expect(await go("let n: number | null = 1;\n// n = a(n);\n/* o.c(); */")).toBe("The program should still call `a` and `o.c`.");
+    expect(await details("a(1);", "only calls\n  calls a", { above })).toEqual([""]);
+  });
+
   it("tries lines against the types", async () => {
     const body = 'types\n  allows age = 5;\n  refuses age = "5";';
     expect(await details("let age = 1;", body)).toEqual([""]);
@@ -103,6 +113,13 @@ describe("checking a notebook", () => {
     expect((await mistakes("let a = 1;", bits, undefined, "bits: no\n"))[0]).toContain("A single `&` does something else");
     expect((await mistakes("let a = 1;", "let a = 1 | 2;\nlet b: 1 | 2 = 1;", undefined, "bits: no\n"))[0]).toContain("Line 1");
     expect((await mistakes("let a = 1;", "let a = 2;\nif (a > 1 and a < 3) {}"))[0]).toContain("The word `and` comes from other languages");
+  });
+
+  it("wants closed programs that run, with nothing hidden in them", async () => {
+    const closed = async (code: string) => (await checkNotebook(`---\njnote: 1\nid: a\ntitle: A\n---\n\`\`\`ts closed\n${code}\n\`\`\`\n`, runner)).mistakes.map(({ line, message }) => `${line}: ${message}`);
+    expect(await closed("type A = 1;\n// B\nfunction b(): A { return 1; }")).toEqual([]);
+    expect((await closed("function b() {}\nlet c = 1;"))[0]).toContain("8: A closed program only has functions and types");
+    expect((await closed("function b() {\n  let = ;\n}"))[0]).toContain("8: This closed program has a syntax error");
   });
 
   it("finds code in a test that isn't one value", async () => {

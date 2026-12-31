@@ -1,7 +1,7 @@
 // Turns a program of a notebook into a script for the sandbox, and reads what comes back.
 import { neededPrograms, compile } from "@jacquard-engine/studio/src/tools";
 import { read } from "./read";
-import { parse, parseExpressionAt, type ModuleDeclaration, type Pattern, type Statement } from "acorn";
+import { parse, parseExpressionAt, type Expression, type ModuleDeclaration, type Node, type Pattern, type Statement } from "acorn";
 import { transform } from "sucrase";
 import worker from "./generated/program";
 
@@ -100,6 +100,27 @@ export function toScript(source: string, above: string[] = [], { given = {}, swa
 function withoutExports(code: string): string {
   const starts = statementsOf(code).flatMap((node) => (node.type === "ExportNamedDeclaration" && node.declaration ? [[node.start, node.declaration.start] as const] : []));
   return starts.reverse().reduce((text, [from, to]) => text.slice(0, from) + text.slice(from, to).replace(/[^\n]/g, " ") + text.slice(to), code);
+}
+
+/** What a program calls, such as `addTax` and `counter.increase`. Comments and text don't count. Empty when it can't be read. */
+export function callsIn(source: string): Set<string> {
+  const found = new Set<string>();
+  const nameOf = (node: Node): string | undefined => {
+    const { type, name, object, property, computed } = node as Expression & { name?: string; object?: Node; property?: Node; computed?: boolean };
+    if (type === "Identifier" || (type as string) === "ThisExpression") return name ?? "this";
+    if (type !== "MemberExpression" || computed) return undefined;
+    const before = nameOf(object!);
+    return before && `${before}.${(property as Node & { name: string }).name}`;
+  };
+  const look = (node: Node): void => {
+    if (node.type === "CallExpression") {
+      const name = nameOf((node as Node & { callee: Node }).callee);
+      if (name) found.add(name);
+    }
+    for (const value of Object.values(node)) for (const child of Array.isArray(value) ? value : [value]) if (typeof child?.type === "string") look(child as Node);
+  };
+  if (!("error" in compile(source))) look(parse(toJs(source), { ecmaVersion: "latest", sourceType: "module" }));
+  return found;
 }
 
 /** Whether this is one value or question, so that it can't change the script around it. */

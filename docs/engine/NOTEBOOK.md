@@ -91,6 +91,7 @@ Markdown with a few additions, so that people and AI can read, write and compare
 | A title | `## Title`, with a name that never changes when something is saved under it: `## Title {#name}` |
 | An optional part | `## Title {optional}`, with everything under it |
 | A program | A block marked `ts` |
+| A closed program | A block marked `ts closed`, with only functions and types. Programs below it can use them, but the page shows just the comment above each function and its first line. It can't have a test. **It isn't secret:** the code is in the file, so whoever looks for it finds it |
 | A test | A block marked `test`. It belongs to the nearest program above it, under the same title, that isn't a solution |
 | A test for a file of the project | A block marked `test rules/score.ts`. It needs no program above it |
 | A fold | From `::: Title` to `:::`, with text and code inside |
@@ -105,6 +106,7 @@ A test has cases. Each starts with its name, and its lines are indented by two s
 | `expect a > 5` | A question about the variables that must be true |
 | `prints "text"` | One printed line. All of them, in order |
 | `allows code` and `refuses code` | A line that the program's types must accept or reject |
+| `calls a, b.c` and `leaves out d` | Which functions the program's own code must call, and which it may not. Comments and text don't count, so a call that is commented out is left out. If `leaves out` fails, the message doesn't name the function, because finding it can be the task. "Show the test" does |
 | `swap name`, with code indented below it | Runs the program with another version of a function, an object or a class |
 
 Rules that keep it safe and predictable:

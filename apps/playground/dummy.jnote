@@ -82,3 +82,40 @@ const rate = wins / 100;
 the player wins about half
   expect rate > 0.45 && rate < 0.55
 ```
+
+### Closed functions {#closed}
+
+```ts closed
+// Adds ten.
+function addTen(value: number): number | null {
+  return value + 10;
+}
+
+// Doubles the value.
+function double(value: number): number | null {
+  return null; // the mistake
+}
+```
+
+```ts
+let value: number | null = 1;
+value = addTen(value!);
+value = double(value!);
+console.log(value);
+```
+
+```test
+only the broken call is commented out
+  calls addTen
+  leaves out double
+  expect value is 11
+```
+
+::: One way
+```ts solution
+let value: number | null = 1;
+value = addTen(value!);
+// value = double(value!);
+console.log(value);
+```
+:::

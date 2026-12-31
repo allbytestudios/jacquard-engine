@@ -1,6 +1,6 @@
 // Runs programs and their tests. Where they run is up to the `Runner`: a sandboxed frame on a page (page.ts), or a worker in Node (node.ts).
 import { isSame, type TypeReport, type TypeRequest, neededPrograms } from "@jacquard-engine/studio/src/tools";
-import { failed, toScript, type Changes, type Problem, type ProgramResult, type Script } from "./script";
+import { callsIn, failed, toScript, type Changes, type Problem, type ProgramResult, type Script } from "./script";
 import type { Case, Step } from "./test-cell";
 
 export interface Runner {
@@ -53,7 +53,8 @@ export async function runTest(runner: Runner, source: string, cases: Case[], { a
 
   const ran = cases.filter(needsRun);
   const results = await runAll(runner, source, above, ran.map((one) => ({ ...changesOf(one), isFile, bits })), signal);
-  const outcomes = cases.map((one) => judge(one, ran.includes(one) ? results[ran.indexOf(one)] : undefined, lines));
+  const calls = callsIn(source);
+  const outcomes = cases.map((one) => judge(one, ran.includes(one) ? results[ran.indexOf(one)] : undefined, lines, calls));
   const [first] = report?.problems ?? [];
   if (first) outcomes.unshift({ name: "there are no type errors", passed: false, given: [], expected: [], actual: [], detail: `There's one on line ${first.line}: ${first.message}` });
   return { passed: outcomes.every(({ passed }) => passed), cases: outcomes };
@@ -80,8 +81,8 @@ function changesOf({ steps }: Case): Changes {
 
 const QUOTED = (text: string) => JSON.stringify(text);
 
-/** `lines` has the answers for the lines that are tried against the types, and loses those of this case. */
-function judge({ name, steps }: Case, result: ProgramResult | undefined, lines: (string | null)[]): CaseResult {
+/** `lines` has the answers for the lines that are tried against the types, and loses those of this case. `calls` is what the program calls. */
+function judge({ name, steps }: Case, result: ProgramResult | undefined, lines: (string | null)[], calls: ReadonlySet<string>): CaseResult {
   const holds = only(steps, "is"), questions = only(steps, "true"), prints = only(steps, "prints");
   const problems: string[] = [];
   const actual: string[] = [];
@@ -91,6 +92,11 @@ function judge({ name, steps }: Case, result: ProgramResult | undefined, lines: 
     if (step.kind === "allows" && refused) problems.push(`\`${step.code}\` should be allowed, but it's a type error with this code.`);
     if (step.kind === "refuses" && !refused) problems.push(`\`${step.code}\` should be a type error, but this code allows it.`);
   }
+  const needed = only(steps, "calls").flatMap(({ names }) => names), unwanted = only(steps, "leaves").flatMap(({ names }) => names);
+  const missing = needed.filter((one) => !calls.has(one));
+  if (missing.length > 0) problems.push(`The program should still call ${missing.map((one) => `\`${one}\``).join(" and ")}.`);
+  // Without its name, because finding it can be the task.
+  else if (unwanted.some((one) => calls.has(one))) problems.push("The program still has a call that shouldn't be there.");
   if (result?.error) problems.push(result.error.message);
   else if (result) {
     holds.forEach((step, i) => {
@@ -113,7 +119,7 @@ function judge({ name, steps }: Case, result: ProgramResult | undefined, lines: 
   return {
     name, passed: problems.length === 0, actual,
     given: only(steps, "given").map(({ name, value }) => `${name} = ${value}`),
-    expected: [...holds.map(({ name, value }) => `${name} = ${value}`), ...questions.map(({ question }) => question), ...prints.map(({ text }) => `prints ${QUOTED(text)}`)],
+    expected: [...holds.map(({ name, value }) => `${name} = ${value}`), ...questions.map(({ question }) => question), ...prints.map(({ text }) => `prints ${QUOTED(text)}`), ...needed.map((one) => `calls ${one}`), ...unwanted.map((one) => `leaves out ${one}`)],
     ...(problems.length > 0 && { detail: problems[0]! }),
   };
 }

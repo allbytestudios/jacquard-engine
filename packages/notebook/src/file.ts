@@ -43,7 +43,7 @@ export interface Title extends Place {
   source: string;
 }
 export interface Text extends Place { kind: "text"; markdown: string }
-export interface Program extends Place { kind: "program"; code: string; solution: boolean }
+export interface Program extends Place { kind: "program"; code: string; solution: boolean; /** Others can use its functions, but nobody sees how they work. */ closed?: true }
 export interface Test extends Place { kind: "test"; source: string; cases: Case[]; /** The project's file that it tests, instead of the program above it. */ file?: string }
 export interface Fold extends Place { kind: "fold"; title: string; parts: Inside[]; /** Empty lines before its end. */ endGap: number }
 export type Inside = Text | Program | Test;
@@ -97,11 +97,11 @@ export function readNotebook(source: string): Reading {
       if (close === lines.length) wrong(line, `This block has no end. Close it with a line of its own: ${marks}`);
       const inside = lines.slice(i + 1, close).join("\n");
       i = close;
-      if (name === "ts" || name === "ts solution") add({ kind: "program", ...place, code: inside, solution: name !== "ts" });
+      if (name === "ts" || name === "ts solution" || name === "ts closed") add({ kind: "program", ...place, code: inside, solution: name === "ts solution", ...(name === "ts closed" && { closed: true }) });
       else if (name === "test") add({ kind: "test", ...place, source: inside, cases: readTest(inside, line + 1, wrong) });
       else if (FILE.test(name)) add({ kind: "test", ...place, source: inside, cases: readTest(inside, line + 1, wrong), file: FILE.exec(name)![1]! });
       else if (name.startsWith("test ")) wrong(line, "After `test` comes a file of the project, such as `test game.ts` or `test rules/score.ts`.");
-      else wrong(line, `Blocks are marked \`ts\`, \`ts solution\` or \`test\`, and this one has ${name ? `\`${name}\`` : "nothing"}.`);
+      else wrong(line, `Blocks are marked \`ts\`, \`ts closed\`, \`ts solution\` or \`test\`, and this one has ${name ? `\`${name}\`` : "nothing"}.`);
       continue;
     }
     if (text.startsWith(":::")) {
@@ -209,7 +209,7 @@ function checkOrder({ parts }: Notebook, wrong: (line: number, message: string) 
     }
     for (const item of part.kind === "fold" ? part.parts : [part]) {
       if (item.kind === "program" && !item.solution) {
-        hasProgram = true;
+        hasProgram = !item.closed; // nobody can change a closed one, so there is nothing to test
         hasTest = false; // the next test and solution belong to this program
       }
       if (item.kind === "program" && item.solution) {
@@ -217,7 +217,7 @@ function checkOrder({ parts }: Notebook, wrong: (line: number, message: string) 
         if (!hasTest) wrong(item.line, "This solution has no test above it, under the same title.");
       }
       if (item.kind !== "test") continue;
-      if (!hasProgram && item.file === undefined) wrong(item.line, "This test has no program above it, under the same title.");
+      if (!hasProgram && item.file === undefined) wrong(item.line, "This test has no program above it, under the same title. A closed one can't have a test.");
       if (title?.name === undefined && optionalFrom === Infinity) wrong(item.line, "This test counts, so the title above it needs a name that never changes, such as `{#total}`.");
       hasTest = true;
     }
@@ -236,7 +236,7 @@ export function writeNotebook({ top, parts }: Pick<Notebook, "top" | "parts">): 
     lines.push(...Array<string>(part.gap).fill(""));
     if (part.kind === "title") lines.push(part.source);
     if (part.kind === "text") lines.push(part.markdown);
-    if (part.kind === "program") lines.push(block(part.solution ? "ts solution" : "ts", part.code));
+    if (part.kind === "program") lines.push(block(part.solution ? "ts solution" : part.closed ? "ts closed" : "ts", part.code));
     if (part.kind === "test") lines.push(block(part.file === undefined ? "test" : `test ${part.file}`, part.source));
     if (part.kind !== "fold") return;
     lines.push(`::: ${part.title}`);

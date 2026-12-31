@@ -1,5 +1,6 @@
 // Checks a whole notebook without a page: its form, and whether its solutions pass while the first code doesn't.
 import { compile } from "@jacquard-engine/studio/src/tools";
+import { outlineOf } from "./closed";
 import { readNotebook, type Mistake, type Notebook } from "./file";
 import { fileTestsOf, programsOf } from "./programs";
 import { runTest, type Runner, type TestResult } from "./run";
@@ -20,6 +21,12 @@ export async function checkNotebook(source: string, runner: Runner): Promise<Che
   const files = fileTestsOf(notebook);
   for (const { test } of files) checkCode(test.cases, wrong);
   const programs = programsOf(notebook);
+  for (const { program: { closed, code, line } } of programs) {
+    if (!closed) continue;
+    const result = compile(code);
+    if ("error" in result) wrong(line + (result.line ?? 0), `This closed program has a syntax error: ${result.error}`);
+    else for (const other of outlineOf(code).other) wrong(line + other, "A closed program only has functions and types, because nobody would see that this line is there.");
+  }
   for (const { tests } of programs) for (const { cases } of tests) checkCode(cases, wrong);
   // With mistakes in the tests themselves, running them says nothing.
   if (mistakes.length === 0) await Promise.all(programs.filter(({ tests }) => tests.length > 0).map(async ({ program, above, tests, solutions }) => {

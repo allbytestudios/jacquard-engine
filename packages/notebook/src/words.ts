@@ -1,6 +1,7 @@
 import { typescriptLanguage } from "@codemirror/lang-javascript";
 import { madeNames } from "@jacquard-engine/studio/src/tools";
 import type { SyntaxNode } from "@lezer/common";
+import { outlineOf } from "./closed";
 import type { Notebook } from "./file";
 import { programsOf } from "./programs";
 
@@ -52,6 +53,15 @@ export function withoutWords(notebook: Notebook, words: Words): { line: number; 
   for (const { program, above, solutions } of programsOf(notebook)) {
     // A program may use what still has to be written, as its solution does.
     const before = [...above, ...solutions].map(({ code }) => code);
+    if (program.closed) {
+      // Only what is shown needs an explanation. All of it is said to be on the first line of the block.
+      const { text } = outlineOf(program.code);
+      for (const { 0: word, index } of text.matchAll(/[\w$]+|[^\s\w]/g)) {
+        const explained = words.at(text, index, before);
+        if ((!explained || explained.unknown) && !found.has(word)) found.set(word, program.line);
+      }
+      continue;
+    }
     for (const { code, line } of [program, ...solutions]) {
       for (const { 0: word, index } of code.matchAll(/[\w$]+|[^\s\w]/g)) {
         const explained = words.at(code, index, before);

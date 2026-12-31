@@ -49,6 +49,13 @@ it("knows classes, their constructors and their methods", () => {
   expect(about("o.add();", "add", [], wordsFrom({ method: { title: "A method", what: "My own text.", topic: "m.jnote" } }))).toMatchObject({ title: "add", what: "My own text.", topic: "m.jnote" });
 });
 
+it("wants explanations for what a closed program shows, and not for what it hides", () => {
+  const { notebook } = readNotebook("---\njnote: 1\nid: a\ntitle: A\n---\n```ts closed\nfunction f(a: Cat) {\n  while (true) {}\n}\n```\n");
+  const missing = withoutWords(notebook!, words).map(({ line, word }) => `${line} ${word}`);
+  expect(missing).toContain("6 Cat");
+  expect(missing).not.toContain("6 while");
+});
+
 it("lets a missing name be the mistake to find, when the solution doesn't have it", () => {
   const lesson = (first: string, solution: string) => withoutWords(readNotebook(`---\njnote: 1\nid: a\ntitle: A\n---\n## A {#a}\n\`\`\`ts\n${first}\n\`\`\`\n\`\`\`test\nit is 1\n  expect a is 1\n\`\`\`\n\`\`\`ts solution\n${solution}\n\`\`\`\n`).notebook!, words).map(({ word }) => word);
   expect(lesson("const a = pionts;", "const points = 1;\nconst a = points;")).toEqual([]);

@@ -14,9 +14,11 @@ export type Step = { line: number } & (
   | { kind: "prints"; text: string }
   | { kind: "allows" | "refuses"; code: string }
   | { kind: "swap"; name: string; code: string }
+  | { kind: "calls" | "leaves"; names: string[] }
 );
 
 const NAME = "[A-Za-z_$][\\w$]*";
+const NAMES = new RegExp(`^${NAME}(\\.${NAME})*(, ${NAME}(\\.${NAME})*)*$`);
 const GIVEN = new RegExp(`^(${NAME}) = (.+)$`);
 const IS = new RegExp(`^(${NAME}) is (.+)$`);
 
@@ -55,7 +57,7 @@ export function readTest(source: string, firstLine: number, wrong: (line: number
   }
   if (cases.length === 0) wrong(firstLine - 1, "This test is empty.");
   for (const { name, line, steps } of cases) {
-    if (!steps.some(({ kind }) => kind !== "given" && kind !== "swap")) wrong(line, `The case "${name}" doesn't check anything. Add a line with \`expect\`, \`prints\`, \`allows\` or \`refuses\`.`);
+    if (!steps.some(({ kind }) => kind !== "given" && kind !== "swap")) wrong(line, `The case "${name}" doesn't check anything. Add a line with \`expect\`, \`prints\`, \`allows\`, \`refuses\`, \`calls\` or \`leaves out\`.`);
   }
   return cases;
 }
@@ -84,7 +86,12 @@ function readStep(word: string, rest: string): WithoutLine<Step> | string {
     case "allows":
     case "refuses":
       return rest === "" ? `After \`${word}\` comes a line of code.` : { kind: word, code: rest };
+    case "calls":
+    case "leaves": {
+      const names = word === "calls" ? rest : rest.startsWith("out ") ? rest.slice(4) : "";
+      return NAMES.test(names) ? { kind: word, names: names.split(", ") } : "Name the functions like this: `calls addTax, addShipping` or `leaves out addTax`.";
+    }
     default:
-      return `A line in a case starts with given, expect, prints, allows, refuses or swap, not with \`${word}\`.`;
+      return `A line in a case starts with given, expect, prints, allows, refuses, calls, leaves out or swap, not with \`${word}\`.`;
   }
 }

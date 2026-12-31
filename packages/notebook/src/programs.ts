@@ -64,6 +64,7 @@ function placesOf({ about, parts }: Notebook): { programs: ProgramPlace[]; files
       now = { program: item, ...under, above: [...above], tests: [], solutions: [] };
       programs.push(now);
       above.push(item);
+      if (item.closed) now = undefined;
     }
   }
   return { programs, files };

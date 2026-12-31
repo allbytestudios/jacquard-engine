@@ -28,6 +28,9 @@
 .nb-table :is(th, td) { min-width: 2.5em; padding: 5px 12px; border: 1px solid var(--nb-line); text-align: left; overflow-wrap: normal; }
 .nb-table th { background: var(--nb-raised); }
 
+.nb-closed { margin: 0.7em 0; border: 1px solid var(--nb-line); border-radius: 8px; overflow: hidden; }
+.nb-closed > p { margin: 0; padding: 8px 12px; font-size: 14px; }
+.nb-closed .jq-box { border-width: 1px 0 0; border-radius: 0; }
 .nb-fold { margin: 0.7em 0; border: 1px solid var(--nb-line); border-radius: 6px; }
 .nb-fold > summary { display: flex; align-items: baseline; gap: 6px; padding: 7px 12px; cursor: pointer; list-style: none; }
 .nb-fold > summary::-webkit-details-marker { display: none; }

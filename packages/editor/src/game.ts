@@ -53,6 +53,7 @@ export async function playInDialog(parent: HTMLElement, options: GameDialog): Pr
   }
   if (!dialog.isConnected) return opened.destroy(); // it was closed while the game was opening
   view = opened;
+  Object.assign(place, { game: view }); // for the browser checks
 
   const inside = new Set<string>();
   let nodes: { path?: string; shapes: readonly ObjectShape[]; node: AnyNode }[] = [];
