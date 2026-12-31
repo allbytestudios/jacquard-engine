@@ -1,5 +1,6 @@
 import { button, element } from "@jacquard-engine/studio/src/ui";
 import { Footprints, ScanLine, Square, X } from "lucide";
+import { ENTRY, isDoor } from "./doors";
 import type { Shared } from "./editor";
 import { nameField, numberField, selectField } from "./fields";
 import { namesBeside, removeShape, renameArea, setForm, setPurpose, shapesOf, type ObjectShape } from "./objects";
@@ -31,7 +32,14 @@ export function shapeFields(shared: Shared, scene: string, { chosen, choose, onl
     const index = chosen(), shape = index === undefined ? undefined : shapes()[index];
     if (shape) put(index!, edit(shape.form), what);
   };
+  /** Says so when a shape can't be missed. */
+  const isNeeded = (index: number) => {
+    const needed = shapes()[index]!.name === ENTRY && isDoor(shared.project, scene) && shapes().filter(({ name }) => name === ENTRY).length === 1;
+    if (needed) shared.say(`A door needs its area “${ENTRY}”: that is where someone walks in.`);
+    return needed;
+  };
   const remove = (index: number) => {
+    if (isNeeded(index)) return;
     if (shapes()[index]!.purpose === "feet") return shared.say("A character needs its feet: this circle is what walls stop.");
     choose(undefined);
     shared.edit((before) => removeShape(before, scene, index));
@@ -40,12 +48,14 @@ export function shapeFields(shared: Shared, scene: string, { chosen, choose, onl
   const purpose = selectField<"solid" | "area">("What it does", [["solid", "Solid: blocks the way"], ["area", "Area: notices people"]], (to) => {
     const index = chosen();
     if (index === undefined || shapes()[index]!.purpose === to) return;
+    if (isNeeded(index)) return refresh();
     shared.edit((before) => setPurpose(before, scene, index, to));
     choose(shapes().map((shape) => shape.purpose).lastIndexOf(to));
   });
   const area = nameField("Name of the area", (to) => {
     const index = chosen();
     if (index === undefined) return;
+    if (isNeeded(index)) return;
     if (to.includes("/")) return shared.say("A name can't have a / in it.");
     if (namesBeside(shared.project, scene, index).includes(to)) return shared.say(`Something in ${scene} is already called ${to}.`);
     shared.edit((before) => renameArea(before, scene, index, to));
@@ -63,33 +73,31 @@ export function shapeFields(shared: Shared, scene: string, { chosen, choose, onl
   const root = element("div", "jq-properties jq-shape-fields", element("h2", "", "Chosen shape"), purpose.element, area.element, form.element, place, size, radius.element, note, warning,
     button({ icon: X, label: "Delete shape", onClick: () => { const index = chosen(); if (index !== undefined) remove(index); } }));
 
-  return {
-    element: root, put, remove,
-    refresh() {
-      const index = chosen(), shape = index === undefined ? undefined : shapes()[index];
-      root.hidden = !shape;
-      if (!shape) return;
-      const { form: now, purpose: what, name } = shape;
-      purpose.element.hidden = onlyAreas;
-      form.element.hidden = what === "feet"; // the feet have to stay a circle
-      area.element.hidden = what !== "area";
-      area.set(name);
-      if (what !== "feet") purpose.set(what);
-      form.set(now.kind);
-      place.hidden = now.kind === "outline";
-      size.hidden = now.kind !== "box";
-      radius.element.hidden = now.kind !== "circle";
-      note.hidden = now.kind !== "outline";
-      if (now.kind === "outline") note.textContent = `${now.corners.length} corners. Drag a small circle on a line to add one. Click a corner and press Delete to remove it.`;
-      else {
-        x.set(now.x);
-        y.set(now.y);
-      }
-      if (now.kind === "box") {
-        width.set(now.width);
-        height.set(now.height);
-      } else if (now.kind === "circle") radius.set(now.radius);
-      warning.textContent = crossesItself(now) ? "The lines cross, so it isn't clear what is inside." : "";
-    },
-  };
+  function refresh(): void {
+    const index = chosen(), shape = index === undefined ? undefined : shapes()[index];
+    root.hidden = !shape;
+    if (!shape) return;
+    const { form: now, purpose: what, name } = shape;
+    purpose.element.hidden = onlyAreas;
+    form.element.hidden = what === "feet"; // the feet have to stay a circle
+    area.element.hidden = what !== "area";
+    area.set(name);
+    if (what !== "feet") purpose.set(what);
+    form.set(now.kind);
+    place.hidden = now.kind === "outline";
+    size.hidden = now.kind !== "box";
+    radius.element.hidden = now.kind !== "circle";
+    note.hidden = now.kind !== "outline";
+    if (now.kind === "outline") note.textContent = `${now.corners.length} corners. Drag a small circle on a line to add one. Click a corner and press Delete to remove it.`;
+    else {
+      x.set(now.x);
+      y.set(now.y);
+    }
+    if (now.kind === "box") {
+      width.set(now.width);
+      height.set(now.height);
+    } else if (now.kind === "circle") radius.set(now.radius);
+    warning.textContent = crossesItself(now) ? "The lines cross, so it isn't clear what is inside." : "";
+  }
+  return { element: root, put, remove, refresh };
 }

@@ -140,6 +140,7 @@ function measure(shape: i32): void {
       left = min(left, px); right = max(right, px);
       top = min(top, py); bottom = max(bottom, py);
     }
+    left -= radius; right += radius; top -= radius; bottom += radius;
   }
   setNum(shape, Num.left, left); setNum(shape, Num.right, right);
   setNum(shape, Num.top, top); setNum(shape, Num.bottom, bottom);

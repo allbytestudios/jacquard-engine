@@ -1,4 +1,5 @@
 // A room with everything in it, to place and move things.
+import { stepToward, type Direction } from "@jacquard-engine/core";
 import { around, visiblePart, type ObjectShape } from "./objects";
 import { COLORS, paintShape } from "./paint-shapes";
 import { SCREEN, type Camera, type Drawn } from "./rooms";
@@ -11,11 +12,11 @@ export const isSame = (a: RoomItem | undefined, b: RoomItem | undefined) => a?.k
 
 export interface RoomLook {
   /** From back to front. */
-  drawn: readonly { item: Drawn; x: number; y: number; pictures: readonly OpenPicture[] }[];
+  drawn: readonly { item: Drawn; x: number; y: number; pictures: readonly OpenPicture[]; shapes: readonly ObjectShape[] }[];
   /** The walls and areas of the room itself. */
   shapes: readonly ObjectShape[];
-  /** The shapes of the things, to look at. */
-  thingShapes: readonly ObjectShape[];
+  /** Where someone comes out of the chosen door, and the way they look. */
+  arrival: { x: number; y: number; facing: Direction } | undefined;
   showShapes: boolean;
   camera: Camera;
   chosen: RoomItem | undefined;
@@ -66,14 +67,16 @@ export class RoomView extends Stage {
   }
 
   /** What can be seen of something, in the room. */
-  private boxOf({ x, y, pictures }: RoomLook["drawn"][number]): Bounds {
-    return visiblePart(pictures.map((one) => ({ ...one, pixels: one.picture.pixels }))) ?? { left: x + EMPTY.left, top: y + EMPTY.top, right: x + EMPTY.right, bottom: y };
+  private boxOf({ x, y, pictures, shapes }: RoomLook["drawn"][number]): Bounds {
+    const visible = visiblePart(pictures.map((one) => ({ ...one, pixels: one.picture.pixels })));
+    // Something without a picture, such as a way out, is as large as its shapes.
+    return visible ?? (shapes.length > 0 ? around(shapes.map(({ form }) => boundsOf(form))) : undefined) ?? { left: x + EMPTY.left, top: y + EMPTY.top, right: x + EMPTY.right, bottom: y };
   }
 
   protected paint(context: CanvasRenderingContext2D, at: ToScreen, zoom: number): void {
-    const { drawn, shapes, thingShapes, showShapes, camera, chosen } = this.look!;
+    const { drawn, shapes, showShapes, camera, chosen, arrival } = this.look!;
     for (const { pictures } of drawn) for (const picture of pictures) this.paintPicture(context, picture, at, zoom);
-    if (showShapes) for (const { form, purpose } of [...thingShapes, ...shapes]) paintShape(context, form, COLORS[purpose], at, zoom);
+    if (showShapes) for (const { form, purpose } of [...drawn.flatMap((one) => one.shapes), ...shapes]) paintShape(context, form, COLORS[purpose], at, zoom);
     // What the camera shows.
     context.setLineDash([6, 5]);
     context.strokeStyle = chosen?.kind === "camera" ? "#ffffff" : "#9fb4e8";
@@ -95,6 +98,16 @@ export class RoomView extends Stage {
     context.fillStyle = "#ff6b6b";
     context.fillRect(feetX - 6, feetY - 0.5, 13, 1.5);
     context.fillRect(feetX - 0.5, feetY - 6, 1.5, 13);
+    if (!arrival) return;
+    // Someone who stands there, with a line for the way they look.
+    const step = stepToward(arrival.facing), [standX, standY] = at(arrival.x, arrival.y);
+    context.strokeStyle = "#ffd166";
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(standX, standY, 6, 0, Math.PI * 2);
+    context.moveTo(standX + step.x * 6, standY + step.y * 6);
+    context.lineTo(standX + step.x * 16, standY + step.y * 16);
+    context.stroke();
   }
 
   protected press(place: Place, zoom: number): Drag | undefined {

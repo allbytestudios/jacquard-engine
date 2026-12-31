@@ -2,10 +2,11 @@
 import { cellSize } from "@jacquard-engine/core";
 import { openRecords, type Records } from "@jacquard-engine/studio/src/lessons/records";
 import { button, choose, element, icon } from "@jacquard-engine/studio/src/ui";
-import { ArrowLeft, Compass, DoorOpen, Download, FilePlus, Film, FolderOpen, Footprints, Image as ImageIcon, ImagePlus, Plus, Redo2, Shapes, Undo2, UserRound, X } from "lucide";
+import { ArrowLeft, Compass, DoorClosed, Download, FilePlus, Film, FolderOpen, Footprints, House, Image as ImageIcon, ImagePlus, Plus, Redo2, Shapes, Undo2, UserRound, X } from "lucide";
 import { animationPanel, walkingSpeed } from "./animation-panel";
 import { guessFeet, guessGrid, isEmptyCell, shareFeet } from "./cut";
 import { askDirections, hasDirection } from "./directions";
+import { door, isDoor } from "./doors";
 import "./editor.css";
 import { nameField } from "./fields";
 import { readProject, writeProject } from "./file";
@@ -171,12 +172,12 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
       [item(set, Footprints, { kind: "set", set }), ...Object.keys(all).map((name) => item(name, Film, { kind: "animation", set, name }, "jq-inside"))]));
     const objects = Object.entries(scenes).filter(([, scene]) => !isRoom(scene)), rooms = Object.entries(scenes).filter(([, scene]) => isRoom(scene));
     objectList.replaceChildren(...objects.map(([name, scene]) => {
-      const link = item(name, scene.kind === "Character" ? UserRound : Shapes, { kind: "object", name });
+      const link = item(name, scene.kind === "Character" ? UserRound : isDoor(history.now, name) ? DoorClosed : Shapes, { kind: "object", name });
       link.draggable = true;
       link.addEventListener("dragstart", (event) => event.dataTransfer!.setData(DRAGGED, name));
       return link;
     }));
-    roomList.replaceChildren(...rooms.map(([name]) => item(name, DoorOpen, { kind: "object", name })));
+    roomList.replaceChildren(...rooms.map(([name]) => item(name, House, { kind: "object", name })));
     if (objects.length === 0) objectList.replaceChildren(element("p", "jq-note", "Make one from a sheet or a set."));
     if (focused) [...side.querySelectorAll<HTMLElement>(".jq-link")].find((link) => link.textContent === focused && link.ariaCurrent)?.focus();
   }
@@ -185,7 +186,7 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
     if (!selection) return emptyPanel();
     if (selection.kind === "sheet") {
       const { name } = selection;
-      return sheetPanel(shared, name, { animate: () => animate(name), directions: () => void makeDirections(name), object: () => makeThing(name), room: () => makeRoom(name) });
+      return sheetPanel(shared, name, { animate: () => animate(name), directions: () => void makeDirections(name), object: () => makeThing(name), room: () => makeRoom(name), door: () => makeDoor(name) });
     }
     if (selection.kind === "object") {
       const { name } = selection;
@@ -291,6 +292,11 @@ export async function mountEditor(parent: HTMLElement, { onExit }: { onExit?(): 
   function makeThing(sheet: string): void {
     const name = objectName(sheet);
     shared.edit((before) => addObject(before, name, thing(sheet, guessBase(filled(sheet, 0)))), undefined, { kind: "object", name });
+  }
+
+  function makeDoor(sheet: string): void {
+    const name = objectName(sheet);
+    shared.edit((before) => addObject(before, name, door(sheet, filled(sheet, 0))), undefined, { kind: "object", name });
   }
 
   function makeAnimatedThing(set: string, animation: string): void {

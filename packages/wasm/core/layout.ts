@@ -8,7 +8,7 @@ export enum Num {
   x, y, scale,
   /** Measured in the world. */
   worldX, worldY, worldScale,
-  /** The radius of a round shape, in its own size. 0 for an outline. */
+  /** The radius of a round shape, in its own size. With corners it is how far the shape reaches around their lines: a capsule is one line with a radius. */
   radius,
   /** The box around a shape, in the world. */
   left, top, right, bottom,
@@ -48,6 +48,6 @@ export enum Flag {
 /** One row for each picture to draw, in drawing order. */
 export enum Draw { sheet, cell, x, y, scaleX, scaleY, size }
 
-/** What happened in an update. `enter` and `leave` have an area and a character, `end` has a sprite. */
+/** What happened in an update. `enter` and `leave` have an area and a character or another area, `end` has a sprite. */
 export enum Happened { enter, leave, end }
 export enum Event { what, node, other, size }

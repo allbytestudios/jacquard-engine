@@ -10,7 +10,17 @@ export const SCREEN = { width: 800, height: 600 };
 
 export const isRoom = (scene: NodeFile): boolean => scene.children?.some((child) => child.kind === "Camera") ?? false;
 
-export interface Camera { x: number; y: number; zoom: number }
+export interface Camera {
+  x: number;
+  y: number;
+  zoom: number;
+  /** Whether it goes along with the player. */
+  follow: boolean;
+  /** It shows nothing beyond these. */
+  limits?: Bounds;
+}
+/** How quickly the camera follows. */
+const SMOOTH = 5;
 
 /** An object at its place in a room. */
 export interface Thing extends Spot {
@@ -62,12 +72,19 @@ const pictures = (room: NodeFile) => findIn(room, isPicture);
 export const thingsIn = ({ files }: Project, room: string): Thing[] =>
   things(files.scenes[room]!).map(({ node, spot, path }) => ({ ...within(node, spot), object: String(node.scene), name: nameOf(node), path }));
 
+/** The node of a thing, to read or change what belongs to its place. */
+export const nodeOfThing = (room: NodeFile, index: number): NodeFile => things(room)[index]!.node;
+
 export const picturesIn = ({ files }: Project, room: string): RoomPicture[] =>
   pictures(files.scenes[room]!).map(({ node, spot, front }) => ({ ...within(node, spot), sheet: String(node.sheet), cell: number(node.cell, 0), mirrored: node.flipped === true, front }));
 
 export function cameraOf({ files }: Project, room: string): Camera {
   const camera = files.scenes[room]!.children!.find((child) => child.kind === "Camera")!;
-  return { x: number(camera.x, 0), y: number(camera.y, 0), zoom: number(camera.zoom, 1) };
+  const [left, top, right, bottom] = Array.isArray(camera.limits) ? camera.limits as number[] : [];
+  return {
+    x: number(camera.x, 0), y: number(camera.y, 0), zoom: number(camera.zoom, 1), follow: camera.follow === true,
+    ...(bottom !== undefined && { limits: { left: left!, top: top!, right: right!, bottom } }),
+  };
 }
 
 /** Which picture or thing of a room is drawn, from back to front. */
@@ -104,13 +121,13 @@ export function matchingPlace(project: Project, room: string, picture: Pick<Obje
 
 // Changes
 
-/** A room as large as a picture, with walls along its edge and a camera that shows all of it. */
+/** A room as large as a picture, with walls along its edge. The camera shows all of it, or follows the player if it is larger than the screen. */
 export function newRoom(floor?: { sheet: string; box: Bounds }): NodeFile {
   const width = floor ? floor.box.right - floor.box.left : 400, height = floor ? floor.box.bottom - floor.box.top : 300;
-  const zoom = tidy(Math.min(SCREEN.width / width, SCREEN.height / height, 4));
+  const fits = Math.min(SCREEN.width / width, SCREEN.height / height, 4), large = fits < 1;
   const x = Math.round(width / 2), y = Math.round(height / 2);
   return { children: [
-    { kind: "Camera", name: "camera", zoom },
+    { kind: "Camera", name: "camera", zoom: large ? 1 : tidy(fits), ...(large && { follow: true, smooth: SMOOTH, limits: [-x, -y, x, y] }) },
     // The middle of the picture is the middle of the room, wherever its feet are.
     ...(floor ? [{ kind: "Sprite", name: "floor", sheet: floor.sheet, x: tidy(-(floor.box.left + floor.box.right) / 2), y: tidy(-(floor.box.top + floor.box.bottom) / 2) }] : []),
     { kind: "Solid", name: "walls", children: [{ kind: "Shape", outline: [[-x, -y], [x, -y], [x, y], [-x, y]] }] },
@@ -217,9 +234,13 @@ export function removePicture(project: Project, room: string, index: number): Pr
   return change(project, ({ scenes }) => remove(pictures(scenes[room]!)[index]!));
 }
 
-export function setCamera(project: Project, room: string, to: Partial<Camera>): Project {
+export function setCamera(project: Project, room: string, { follow, limits, ...to }: Partial<Omit<Camera, "limits">> & { limits?: Bounds | "none" }): Project {
   return change(project, ({ scenes }) => {
     const camera = scenes[room]!.children!.find((child) => child.kind === "Camera")!;
     for (const [key, value] of Object.entries(to)) camera[key] = tidy(value);
+    if (follow === true) Object.assign(camera, { follow, smooth: SMOOTH });
+    if (follow === false) for (const key of ["follow", "smooth"]) delete camera[key];
+    if (limits === "none") delete camera.limits;
+    else if (limits) camera.limits = [limits.left, limits.top, limits.right, limits.bottom].map(tidy);
   });
 }

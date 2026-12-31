@@ -138,7 +138,7 @@ describe("an object", () => {
 
   it("is checked when a file is opened", async () => {
     const wrong = (scene: unknown) => expect(readProject(writeProject(project(scene as NodeFile)))).rejects;
-    await wrong({ children: [{ kind: "Solid", children: [{ kind: "Shape" }] }] }).toThrow("a Shape needs one of circle, outline or box");
+    await wrong({ children: [{ kind: "Solid", children: [{ kind: "Shape" }] }] }).toThrow("a Shape needs one of circle, capsule, outline or box");
     await wrong({ children: 5 }).toThrow("expected a list");
     await wrong([]).toThrow("expected { }");
     await readProject(writeProject(project({ scripts: { Unknown: { speed: 1 } } })));

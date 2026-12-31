@@ -23,10 +23,15 @@ describe("a room", () => {
   it("starts as large as its floor, with walls and a camera that shows it", () => {
     const room = project();
     expect([isRoom(room.files.scenes.room!), isRoom(room.files.scenes.table!)]).toEqual([true, false]);
-    expect(cameraOf(room, "room")).toEqual({ x: 0, y: 0, zoom: 2 });
+    expect(cameraOf(room, "room")).toEqual({ x: 0, y: 0, zoom: 2, follow: false });
     expect(picturesIn(room, "room")).toEqual([{ x: 0, y: 150, scale: 1, sheet: "floor", cell: 0, mirrored: false, front: false }]);
     expect(shapesOf(room, "room").map(({ form }) => form)).toEqual([{ kind: "outline", corners: [[-200, -150], [200, -150], [200, 150], [-200, 150]] }]);
     expect(isRoom(newRoom())).toBe(true);
+    // A large one is shown at its own size, and the camera goes along.
+    const large = addObject(room, "yard", newRoom({ sheet: "floor", box: { left: 0, top: 0, right: 1200, bottom: 900 } }));
+    expect(cameraOf(large, "yard")).toEqual({ x: 0, y: 0, zoom: 1, follow: true, limits: { left: -600, top: -450, right: 600, bottom: 450 } });
+    const still = setCamera(large, "yard", { follow: false, limits: "none" });
+    expect(children({ ...still, files: { ...still.files, scenes: { room: still.files.scenes.yard! } } })[0]).toEqual({ kind: "Camera", name: "camera", zoom: 1 });
   });
 
   it("has things that are placed, moved, named, copied and removed", () => {
@@ -88,7 +93,7 @@ describe("a room", () => {
     const room = setThing(addObject(project(), "room", hand), "room", 0, { x: 120 });
     expect(thingsIn(room, "room")).toEqual([{ x: 120, y: 0, scale: 2, object: "chest", name: "chest", path: "corner/chest" }]);
     expect(children(room)[1]!.children).toEqual([{ scene: "chest", x: 10 }]);
-    expect(cameraOf(setCamera(room, "room", { zoom: 3, x: 5 }), "room")).toEqual({ x: 5, y: 0, zoom: 3 });
+    expect(cameraOf(setCamera(room, "room", { zoom: 3, x: 5 }), "room")).toEqual({ x: 5, y: 0, zoom: 3, follow: false });
     expect(names(addThing(room, "room", "table", 0, 0))).toEqual([undefined, "corner", "things"]);
   });
 

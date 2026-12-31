@@ -6,7 +6,7 @@ import { draw, drawCount as drawings, drawing } from "./draw";
 import { attach as attachNode, detach as detachNode, numbers, place, points, release, used, whole } from "./nodes";
 
 export { create, reserve } from "./nodes";
-export { move } from "./collide";
+export { contains, move } from "./collide";
 export { addAnimation, addFrame, play, showFrame } from "./animate";
 
 export function attach(node: i32, parent: i32, before: i32): void {

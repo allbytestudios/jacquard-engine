@@ -9,6 +9,8 @@ export class Walk extends Script<Character> {
   facing: Direction = "down";
   /** The AnimatedSprite among the character's children. */
   sprite = "body";
+  /** While this is true the player can't walk, such as during a conversation. */
+  locked = false;
   private body!: AnimatedSprite;
 
   override ready(): void {
@@ -17,7 +19,7 @@ export class Walk extends Script<Character> {
   }
 
   override update(dt: number): void {
-    const toward: Point = heldDirection(this.world.keys);
+    const toward: Point = this.locked ? { x: 0, y: 0 } : heldDirection(this.world.keys);
     this.facing = directionOf(toward) ?? this.facing;
     // Walking diagonally isn't faster.
     const distance = (this.speed * dt) / (Math.hypot(toward.x, toward.y) || 1);

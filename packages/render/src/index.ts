@@ -59,6 +59,8 @@ export interface Renderer {
   label(text: string, x: number, y: number, style: { size: number; color: string }): Label;
   line(style: { width: number; color: string }): Line;
   layer(sheets: readonly Sheet[]): Layer;
+  /** One color over the whole screen, to let it go dark. */
+  cover(color: string): Drawable;
   render(): void;
   destroy(): void;
 }
@@ -168,6 +170,8 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
         destroy: () => world.destroy({ children: true }),
       };
     },
+
+    cover: (color) => drawable(app.stage.addChild(new Graphics().rect(0, 0, options.width, options.height).fill(color))),
 
     render: () => app.render(),
     destroy: () => {

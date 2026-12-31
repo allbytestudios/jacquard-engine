@@ -1,11 +1,14 @@
-import type { KeyInput } from "@jacquard-engine/core";
+import { Emitter, type KeyInput } from "@jacquard-engine/core";
 import { Core, Happened } from "@jacquard-engine/wasm";
-import { buildScene } from "./build";
+import { buildNode, buildScene } from "./build";
 import { FileError, list, named, number, object, only, text, wholeNumber, yesNo, type AnimationFile, type ProjectFile, type SheetFile } from "./files";
 import { AnimatedSprite, Area, Camera, Character, Node, type AnyNode } from "./nodes";
 import type { AnyScript, Scripts } from "./script";
+import { Walk } from "./walk";
 
 export type Keys = Pick<KeyInput<string>, "isDown" | "on">;
+/** How long the screen takes to go dark, and to come back, in seconds. */
+const FADE = 0.25;
 const noKeys: Keys = { isDown: () => false, on: () => () => {} };
 
 export interface WorldOptions {
@@ -14,11 +17,23 @@ export interface WorldOptions {
   start: string;
   scripts?: Scripts;
   keys?: Keys;
+  /** The size of the screen, so that a camera knows how much it shows. */
+  screen?: { width: number; height: number };
 }
 
-/** A game that is running: its nodes, their scripts, and what they need to know. It draws nothing itself. */
-export class World {
-  readonly root: AnyNode;
+interface Change { scene: string; at: string; who: Character | undefined }
+
+/** A game that is running: its nodes, their scripts, and what they need to know. It draws nothing itself. It says `room` when another room is there. */
+export class World extends Emitter<{ room: string }> {
+  private top!: AnyNode;
+  private current: string;
+  private next: Change | undefined;
+  private dark = 0;
+  /** How often the areas have looked who is in them. */
+  round = 0;
+  private readonly screen: { width: number; height: number };
+  /** What the game remembers from room to room, such as which chests are open. */
+  readonly memory = new Map<string, unknown>();
   readonly project: ProjectFile;
   readonly scripts: Scripts;
   /** Which keys are held down, and a `press` when one goes down. */
@@ -32,15 +47,20 @@ export class World {
   private starting: AnyScript[] = [];
 
   private constructor(readonly core: Core, options: WorldOptions) {
+    super();
     this.project = options.project;
     this.scripts = options.scripts ?? {};
-    this.keys = options.keys ?? noKeys;
+    this.screen = options.screen ?? { width: 0, height: 0 };
+    const keys = options.keys ?? noKeys;
+    // Nobody can do anything while the screen goes dark.
+    this.keys = { isDown: (action) => !this.next && keys.isDown(action), on: (event, listener) => keys.on(event, (action) => { if (!this.next) listener(action); }) };
     this.layerNames = list(this.project.layers ?? ["walls", "people"], "layers").map((name) => text(name, "layers"));
     if (this.layerNames.length > 32) throw new FileError("layers", "there can be at most 32");
     this.sheets = Object.keys(object(this.project.sheets, "sheets"));
     for (const name of this.sheets) checkSheet(this.project.sheets[name]!, `sheet ${name}`);
     for (const [set, animations] of Object.entries(this.project.animations ?? {})) this.readAnimations(set, animations);
-    this.root = buildScene(this, options.start, this);
+    this.current = options.start;
+    this.top = buildScene(this, options.start, this);
     this.startScripts();
     // Finds out who is where and what to draw, before any time has passed.
     this.finish(0);
@@ -48,6 +68,25 @@ export class World {
 
   static async open(options: WorldOptions): Promise<World> {
     return new World(await Core.open(), options);
+  }
+
+  /** The first node of the room, with everything in it. */
+  get root(): AnyNode { return this.top; }
+  /** The name of the scene that the player is in. */
+  get room(): string { return this.current; }
+  /** How dark the screen is while the room changes: from 0 to 1. */
+  get fade(): number { return this.dark; }
+  /** The character that the player walks with. */
+  get player(): Character | undefined { return playerIn(this.top); }
+
+  /**
+   * Leaves this room for another one. The screen goes dark, and meanwhile the game stands still. `who` arrives at the node `at` in the new room, as the player
+   * character that is in it, or else as the same character as here. What has to be remembered goes into `memory`, because the nodes of this room are removed.
+   */
+  go(scene: string, { at = "", who }: { at?: string; who?: Character } = {}): void {
+    if (this.next) return;
+    named(this.project.scenes, scene, "scene", "go");
+    this.next = { scene, at, who };
   }
 
   /** Makes a scene from its file and puts it in `parent`. Its scripts start with the next update. */
@@ -64,6 +103,12 @@ export class World {
 
   /** Moves the game on by `dt` seconds: the scripts, then animations and areas. */
   update(dt: number): void {
+    if (this.next) {
+      this.dark = Math.min(1, this.dark + dt / FADE);
+      if (this.dark === 1) this.change(this.next);
+      return;
+    }
+    this.dark = Math.max(0, this.dark - dt / FADE);
     this.core.begin(this.root.id);
     this.startScripts();
     // A script may remove nodes that come later.
@@ -73,7 +118,7 @@ export class World {
 
   /** The first camera in the world. */
   get camera(): Camera | undefined {
-    return this.first(this.root);
+    return firstOf(this.root, (node) => node instanceof Camera) as Camera | undefined;
   }
 
   attach(node: AnyNode, script: AnyScript): void {
@@ -120,15 +165,53 @@ export class World {
 
   forget(node: AnyNode): void {
     this.nodes.delete(node.id);
-    if (!(node instanceof Character)) return;
-    for (const area of this.nodes.values()) {
-      if (area instanceof Area && (area.visitors as Set<Character>).delete(node)) area.emit("leave", node);
-    }
+    if (!(node instanceof Character || node instanceof Area)) return;
+    for (const area of this.nodes.values()) if (area instanceof Area) this.left(area, node);
   }
 
   /** For the nodes: a new one says that it is there. */
   remember(node: AnyNode): void {
     this.nodes.set(node.id, node);
+  }
+
+  private change({ scene, at, who }: Change): void {
+    const before = new Set(this.nodes.values()), old = this.top;
+    this.next = undefined;
+    let top: AnyNode;
+    try {
+      top = buildScene(this, scene, this);
+      if (who) this.arrive(who, top, at);
+    } catch (error) {
+      // The player stays in the old room, and nothing half finished stays behind.
+      for (const node of [...this.nodes.values()]) if (!before.has(node) && !node.parent) node.remove();
+      throw error;
+    }
+    this.top = top;
+    old.remove();
+    this.current = scene;
+    this.startScripts();
+    this.finish(0);
+    this.emit("room", scene);
+  }
+
+  private arrive(who: Character, top: AnyNode, at: string): void {
+    const file = who.file, place = at === "" ? undefined : top.find(at);
+    let player = playerIn(top);
+    if (!player && file) {
+      const { x: _, y: __, ...rest } = file;
+      player = buildNode(this, { ...rest, name: who.name }, sortedIn(top) ?? top) as Character;
+    }
+    if (!player || !place) return;
+    player.worldPosition = place.worldPosition;
+    for (const script of place.scripts) script.arrive(player);
+  }
+
+  /** Someone isn't in an area any more. Says so only if it said before that they were. */
+  private left(area: Area, who: Character | Area): void {
+    area.fromStart.delete(who);
+    if (who instanceof Area) {
+      if ((area.areas as Set<Area>).delete(who)) area.emit("areaLeave", who);
+    } else if ((area.visitors as Set<Character>).delete(who)) area.emit("leave", who);
   }
 
   private startScripts(): void {
@@ -140,25 +223,24 @@ export class World {
 
   private finish(dt: number): void {
     this.core.finish(this.root.id, dt);
-    for (const { what, node: id, other } of this.core.events) {
-      const node = this.nodes.get(id);
-      if (what === Happened.end && node instanceof AnimatedSprite) node.emit("end", node.animation);
-      const character = this.nodes.get(other);
-      if (!(node instanceof Area) || !(character instanceof Character)) continue;
-      const visitors = node.visitors as Set<Character>;
-      if (what === Happened.enter) visitors.add(character);
-      else visitors.delete(character);
-      node.emit(what === Happened.enter ? "enter" : "leave", character);
+    // Who it is about is looked up first. A listener may remove nodes and make new ones, and those can get the same numbers.
+    const events = this.core.events.map(({ what, node, other }) => ({ what, node: this.nodes.get(node), other: this.nodes.get(other) }));
+    const round = this.round++;
+    for (const { what, node } of events) if (what === Happened.end && node instanceof AnimatedSprite && !node.removed) node.emit("end", node.animation);
+    for (const { what, node, other } of events) if (what === Happened.leave && node instanceof Area && canVisit(other)) this.left(node, other);
+    for (const { what, node, other } of events) {
+      // A listener may have switched the area off, or removed one of them.
+      if (what !== Happened.enter || !(node instanceof Area) || !canVisit(other) || node.removed || other.removed || !node.active) continue;
+      if (node.since === round || other.since === round) node.fromStart.add(other);
+      if (other instanceof Area) {
+        (node.areas as Set<Area>).add(other);
+        node.emit("areaEnter", other);
+      } else {
+        (node.visitors as Set<Character>).add(other);
+        node.emit("enter", other);
+      }
     }
-  }
-
-  private first(node: AnyNode): Camera | undefined {
-    if (node instanceof Camera) return node;
-    for (const child of node.children) {
-      const found = this.first(child);
-      if (found) return found;
-    }
-    return undefined;
+    this.camera?.look(dt, this.player?.worldPosition, this.screen);
   }
 
   private readAnimations(set: string, files: Record<string, AnimationFile>): void {
@@ -186,6 +268,19 @@ export class World {
     this.animations.set(set, numbers);
   }
 }
+
+function firstOf(node: AnyNode, wanted: (node: AnyNode) => boolean): AnyNode | undefined {
+  if (wanted(node)) return node;
+  for (const child of node.children) {
+    const found = firstOf(child, wanted);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+const canVisit = (node: AnyNode | undefined): node is Character | Area => node instanceof Character || node instanceof Area;
+const playerIn = (root: AnyNode) => firstOf(root, (node) => node instanceof Character && node.scripts.some((script) => script instanceof Walk)) as Character | undefined;
+const sortedIn = (root: AnyNode) => firstOf(root, (node) => node.sorted);
 
 function checkSheet(file: SheetFile, where: string): void {
   only(object(file, where), ["image", "columns", "rows", "margin", "gap", "feet", "smooth"], where);

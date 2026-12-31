@@ -123,7 +123,7 @@ export const person = (animations: string, feet: Form, speed: number): NodeFile 
   kind: "Character", scripts: { Walk: { speed } }, children: [{ kind: "AnimatedSprite", name: "body", animations }, { ...shaped(feet), name: "feet" }],
 });
 
-function shaped(form: Form): NodeFile {
+export function shaped(form: Form): NodeFile {
   const shape: NodeFile = { kind: "Shape" };
   writeForm(shape, form, { x: 0, y: 0, scale: 1 });
   return shape;

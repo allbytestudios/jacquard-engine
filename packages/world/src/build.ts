@@ -17,6 +17,9 @@ export function buildScene(world: World, name: string, parent: AnyNode | World, 
   return build(world, { name, ...file }, parent, { where: name, scenes: [...scenes, name] });
 }
 
+/** Puts one node of a scene file in a scene that is already there. */
+export const buildNode = (world: World, file: NodeFile, parent: AnyNode): AnyNode => build(world, file, parent, { where: String(file.name ?? file.scene ?? file.kind), scenes: [] });
+
 function build(world: World, file: NodeFile, parent: AnyNode | World, { where, scenes }: Place): AnyNode {
   const inner = file.scene === undefined ? undefined : text(file.scene, `${where}, scene`);
   if (inner !== undefined && (file.kind !== undefined || file.children !== undefined)) {
@@ -30,6 +33,7 @@ function build(world: World, file: NodeFile, parent: AnyNode | World, { where, s
     throw new FileError(where, "a Shape has to be in a Solid, a Character or an Area");
   }
   setProperties(world, node, file, where);
+  node.file = file;
 
   if (file.children !== undefined) {
     const names = new Set<string>();
@@ -110,13 +114,28 @@ function setProperties(world: World, node: AnyNode, file: NodeFile, where: strin
     set("outline", (value, place) => list(value, place).map((corner) => point(corner, place)), (value) => node.setOutline(value));
     set("box", (value, place) => point(value, place), ({ x, y }) => node.setOutline(
       [{ x: -x / 2, y: -y / 2 }, { x: x / 2, y: -y / 2 }, { x: x / 2, y: y / 2 }, { x: -x / 2, y: y / 2 }]));
-    const forms = ["circle", "outline", "box"].filter((form) => file[form] !== undefined).length;
-    if (forms > 1 || (forms === 0 && file.scene === undefined)) throw new FileError(where, "a Shape needs one of circle, outline or box");
+    set("capsule", (value, place) => point(value, place), ({ x, y }) => node.setCapsule(x, y));
+    const forms = ["circle", "capsule", "outline", "box"].filter((form) => file[form] !== undefined).length;
+    if (forms > 1 || (forms === 0 && file.scene === undefined)) throw new FileError(where, "a Shape needs one of circle, capsule, outline or box");
   }
   if (node instanceof Solid || node instanceof Area) set("active", yesNo, (value) => (node.active = value));
-  if (node instanceof Solid || node instanceof Character) set("layer", text, (value) => (node.layer = value));
+  if (node instanceof Solid) set("layer", text, (value) => (node.layer = value));
+  if (node instanceof Character || node instanceof Area) set("layer", (value, place) => (typeof value === "string" ? value : names(value, place)), (value) => (node.layer = value));
   if (node instanceof Character) set("blockedBy", names, (value) => (node.blockedBy = value));
   if (node instanceof Area) set("notices", names, (value) => (node.notices = value));
-  if (node instanceof Camera) set("zoom", number, (value) => (node.zoom = value));
+  if (node instanceof Camera) {
+    const above = (least: number) => (value: unknown, place: string) => {
+      if (number(value, place) < least) throw new FileError(place, `it has to be at least ${least}`);
+      return value as number;
+    };
+    set("zoom", above(0.01), (value) => (node.zoom = value));
+    set("follow", yesNo, (value) => (node.follow = value));
+    set("smooth", above(0), (value) => (node.smooth = value));
+    set("limits", (value, place) => {
+      const [left, top, right, bottom, ...more] = list(value, place).map((edge) => number(edge, place));
+      if (bottom === undefined || more.length > 0 || left! > right! || top! > bottom) throw new FileError(place, "expected [left, top, right, bottom]");
+      return { left: left!, top: top!, right: right!, bottom };
+    }, (value) => (node.limits = value));
+  }
   only(file, known, where);
 }

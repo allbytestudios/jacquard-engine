@@ -1,10 +1,12 @@
 import { cellSize } from "@jacquard-engine/core";
 import { button, element, icon } from "@jacquard-engine/studio/src/ui";
-import { Copy, Image as ImageIcon, Play, Plus, Shapes, SquarePen, Video, X } from "lucide";
+import { Copy, DoorClosed, Image as ImageIcon, Play, Plus, Shapes, SquarePen, Video, X } from "lucide";
+import { arrivalAt, connect, doorsIn, exit, isDoor, redirect, setWay, wayOf } from "./doors";
 import type { Panel, Shared } from "./editor";
-import { nameField, numberField, selectField, switchField } from "./fields";
+import { nameField, numberField, selectField, switchField, type Field } from "./fields";
 import { deleteScene, opened, sceneName } from "./object-panel";
-import { addShape, picturesOf, shapesOf } from "./objects";
+import { addObject as addScene, addShape, around, picturesOf, shapesOf, visiblePart } from "./objects";
+import { directions, freeName, type Project } from "./project";
 import { RoomView, isSame, type RoomItem } from "./room-view";
 import {
   addPicture, addThing, cameraOf, copyThing, drawingOrder, isRoom, matchingPlace, namesBesideThing, picturesIn, picturesOfThing, removePicture, removeThing, renameThing, SCREEN, setCamera, setFront,
@@ -15,10 +17,13 @@ import { shapeFields, shapeLabel, signs } from "./shape-fields";
 import { snapTo } from "./shape-tool";
 
 /** How the editor shows rooms. It isn't part of the project. */
-const looks = { shapes: true, snap: 1 };
+const looks: { shapes: boolean; snap: number; next?: { room: string; item: RoomItem } } = { shapes: true, snap: 1 };
+const FACING = { down: "Down", downRight: "Down and right", right: "Right", upRight: "Up and right", up: "Up", downLeft: "Down and left", left: "Left", upLeft: "Up and left" };
 
 export function roomPanel(shared: Shared, room: string, actions: { play(): void; open(object: string): void }): Panel {
-  let chosen: RoomItem | undefined;
+  // A new kind of object makes this panel again. Then it is still chosen.
+  let chosen: RoomItem | undefined = looks.next?.room === room ? looks.next.item : undefined;
+  delete looks.next;
   const things = () => thingsIn(shared.project, room), pictures = () => picturesIn(shared.project, room), shapes = () => shapesOf(shared.project, room);
   const choose = (item: RoomItem | undefined) => {
     shared.endGroup();
@@ -37,7 +42,9 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
     if (item.kind === "shape") return fields.remove(item.index);
     if (item.kind === "camera") return shared.say("A room needs its camera.");
     chosen = undefined;
-    shared.edit((before) => (item.kind === "thing" ? removeThing : removePicture)(before, room, item.index));
+    if (item.kind === "picture") return shared.edit((before) => removePicture(before, room, item.index));
+    const { path } = things()[item.index]!;
+    shared.edit((before) => redirect(removeThing(before, room, item.index), room, room, (other) => (other === path ? "" : other)));
   };
   const copy = (item: RoomItem) => {
     if (item.kind !== "thing") return shared.say("Only objects can be copied.");
@@ -91,6 +98,14 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
     shared.edit((before) => addShape(before, room, purpose, form));
     choose({ kind: "shape", index: shapes().map((shape) => shape.purpose).lastIndexOf(purpose) });
   };
+  const addExit = () => {
+    const { scenes } = shared.project.files, known = Object.keys(scenes).find((name) => isDoor(shared.project, name) && picturesOf(shared.project, name).length === 0);
+    const object = known ?? freeName("exit", scenes), [x, y] = view.middle;
+    const next = addThing(known === undefined ? addScene(shared.project, object, exit()) : shared.project, room, object, x, y);
+    chosen = { kind: "thing", index: thingsIn(next, room).map((one) => one.object === object).lastIndexOf(true) };
+    if (known === undefined) looks.next = { room, item: chosen };
+    shared.edit(() => next);
+  };
   const list = element("div", "jq-list");
 
   // What is chosen
@@ -100,12 +115,56 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
     const { index } = chosen;
     if (to.includes("/")) shared.say("A name can't have a / in it.");
     else if (namesBesideThing(shared.project, room, index).includes(to)) shared.say(`Something in ${room} is already called ${to}.`);
-    else shared.edit((before) => renameThing(before, room, index, to));
+    else {
+      const { path } = things()[index]!;
+      shared.edit((before) => {
+        const renamed = renameThing(before, room, index, to);
+        return redirect(renamed, room, room, (other) => (other === path ? thingsIn(renamed, room)[index]!.path : other));
+      });
+    }
   });
   const position = (label: string, key: "x" | "y") => numberField({ label, least: -Infinity, step: 0.5, onInput: (value) => { if (chosen) put(chosen, { [key]: value }, key); } });
   const x = position("Across", "x"), y = position("Down", "y");
   const size = numberField({ label: "Size", least: 0.01, step: 0.5, onInput: (value) => { if (chosen) put(chosen, { scale: value }, "size"); } });
   const zoom = numberField({ label: "Zoom", hint: "How much the camera enlarges the room.", least: 0.05, step: 0.5, onInput: (value) => shared.edit((before) => setCamera(before, room, { zoom: value }), `zoom of ${room}`) });
+  const follow = switchField("Follow the player", (on) => shared.edit((before) => setCamera(before, room, { follow: on })));
+  const edges = switchField("Stop at the edges", (on) => shared.edit((before) => setCamera(before, room, { limits: on ? edgesOfRoom() : "none" })));
+  /** The pictures behind the objects are the room. Without any, its walls are. */
+  const edgesOfRoom = () => visiblePart(opened(shared, pictures().filter((one) => !one.front)).map((one) => ({ ...one, pixels: one.picture.pixels })))
+    ?? around([{ left: -SCREEN.width / 2, top: -SCREEN.height / 2, right: SCREEN.width / 2, bottom: SCREEN.height / 2 }]);
+
+  // Where a door leads
+  const rooms = Object.keys(shared.project.files.scenes).filter((name) => isRoom(shared.project.files.scenes[name]!));
+  const lead = (edit: (before: Project, index: number) => Project, group?: string) => {
+    if (chosen?.kind !== "thing") return;
+    const { index } = chosen;
+    shared.edit((before) => edit(before, index), group && `${group} of ${room} ${index}`);
+  };
+  const leadsTo = selectField("Leads to", [["", "Nowhere yet"], ...rooms.map((name) => [name, name === room ? `${name} (this room)` : name] as const)], (to) => lead((before, index) => connect(before, room, index, to)));
+  const facing = selectField("They look", directions.map((name) => [name, FACING[name]] as const), (to) => lead((before, index) => setWay(before, room, index, { facing: to })));
+  const distance = numberField({ label: "Pixels in front", least: 0, step: 0.5, onInput: (value) => lead((before, index) => setWay(before, room, index, { distance: value }), "distance") });
+  const comesOut = element("div");
+  let comesOutAt: Field<string> | undefined, choicesOf = "";
+  const doorFields = element("div", "jq-door", leadsTo.element, comesOut, element("p", "jq-note", "Someone who comes out of this door stands at the yellow circle."), element("div", "jq-pair", facing.element, distance.element));
+  function showDoor(index: number | undefined): void {
+    const way = index === undefined ? undefined : wayOf(shared.project, room, index);
+    doorFields.hidden = !way;
+    if (!way) return;
+    leadsTo.set(way.to);
+    facing.set(way.facing);
+    distance.set(way.distance);
+    // The doors to choose from are the ones in the other room.
+    const doors = rooms.includes(way.to) ? doorsIn(shared.project, way.to).map(({ path }) => path) : [], choices = JSON.stringify([way.to, doors]);
+    if (choices !== choicesOf) {
+      comesOutAt = selectField("They come out at", [["", doors.length > 0 ? "Choose…" : `${way.to} has no door yet`], ...doors.map((path) => [path, path.split("/").at(-1)!] as const)],
+        (at) => lead((before, i) => setWay(before, room, i, { at })));
+      comesOut.replaceChildren(comesOutAt.element);
+      choicesOf = choices;
+    }
+    comesOut.hidden = way.to === "";
+    comesOutAt!.set(way.at);
+  }
+
   const front = switchField("In front of the objects", (on) => {
     if (chosen?.kind !== "picture") return;
     const { index } = chosen, before = pictures()[index]!;
@@ -115,7 +174,7 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
   const open = button({ icon: SquarePen, label: "Edit this object", hint: "Its picture and shapes, everywhere it is placed", onClick: () => { if (chosen?.kind === "thing") actions.open(things()[chosen.index]!.object); } });
   const copyButton = button({ icon: Copy, label: "Copy", hint: "Copy (Ctrl+D)", onClick: () => { if (chosen) copy(chosen); } });
   const deleteButton = button({ icon: X, label: "Remove from the room", onClick: () => { if (chosen) remove(chosen); } });
-  const itemFields = element("div", "jq-properties jq-shape-fields", heading, thingName.element, element("div", "jq-pair", x.element, y.element), size.element, zoom.element, front.element,
+  const itemFields = element("div", "jq-properties jq-shape-fields", heading, thingName.element, element("div", "jq-pair", x.element, y.element), size.element, zoom.element, follow.element, edges.element, front.element, doorFields,
     element("div", "jq-actions", open, copyButton, deleteButton));
 
   function showChosen(): void {
@@ -124,17 +183,26 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
     if (!chosen || chosen.kind === "shape") return;
     const { kind, index } = chosen;
     const at = kind === "camera" ? { ...cameraOf(shared.project, room), scale: 1 } : kind === "thing" ? things()[index]! : pictures()[index]!;
-    heading.textContent = kind === "camera" ? "Camera" : kind === "thing" ? "Object" : "Picture";
+    heading.textContent = kind === "camera" ? "Camera" : kind === "picture" ? "Picture" : isDoor(shared.project, things()[index]!.object) ? "Door" : "Object";
+    showDoor(kind === "thing" ? index : undefined);
     thingName.element.hidden = open.hidden = copyButton.hidden = kind !== "thing";
     if (kind === "thing") thingName.set(things()[index]!.name);
     x.set(at.x);
     y.set(at.y);
     size.element.hidden = deleteButton.hidden = kind === "camera";
     size.set(at.scale);
-    zoom.element.hidden = kind !== "camera";
-    zoom.set(cameraOf(shared.project, room).zoom);
+    zoom.element.hidden = follow.element.hidden = edges.element.hidden = kind !== "camera";
+    const camera = cameraOf(shared.project, room);
+    zoom.set(camera.zoom);
+    follow.set(camera.follow);
+    edges.set(camera.limits !== undefined);
     front.element.hidden = kind !== "picture";
     if (kind === "picture") front.set(pictures()[index]!.front);
+  }
+
+  function arrival() {
+    const way = chosen?.kind === "thing" ? wayOf(shared.project, room, chosen.index) : undefined;
+    return way && { ...arrivalAt(things()[chosen!.index]!, way), facing: way.facing };
   }
 
   function refresh(): void {
@@ -154,16 +222,16 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
     list.replaceChildren(item("Camera", Video, { kind: "camera", index: 0 }),
       ...allPictures.map(({ sheet, front: over }, index) => item(over ? `${sheet} (in front)` : sheet, ImageIcon, { kind: "picture", index })),
       ...allShapes.map((shape, index) => item(shapeLabel(shape, "Wall"), signs[shape.purpose], { kind: "shape", index }, `jq-purpose-${shape.purpose}`)),
-      ...allThings.map(({ name }, index) => item(name, Shapes, { kind: "thing", index })));
+      ...allThings.map(({ name, object }, index) => item(name, isDoor(shared.project, object) ? DoorClosed : Shapes, { kind: "thing", index })));
     showChosen();
     view.show({
       drawn: drawingOrder(shared.project, room).map((one) => {
-        if (one.kind === "picture") return { item: one, x: allPictures[one.index]!.x, y: allPictures[one.index]!.y, pictures: opened(shared, [allPictures[one.index]!]) };
+        if (one.kind === "picture") return { item: one, x: allPictures[one.index]!.x, y: allPictures[one.index]!.y, pictures: opened(shared, [allPictures[one.index]!]), shapes: [] };
         const thing = allThings[one.index]!;
-        return { item: one, x: thing.x, y: thing.y, pictures: opened(shared, picturesOfThing(shared.project, thing)) };
+        return { item: one, x: thing.x, y: thing.y, pictures: opened(shared, picturesOfThing(shared.project, thing)),
+          shapes: shapesOf(shared.project, thing.object).map((shape) => ({ ...shape, form: moveForm(scaleForm(shape.form, thing.scale), thing.x, thing.y) })) };
       }),
-      shapes: allShapes, showShapes: looks.shapes, camera: cameraOf(shared.project, room), chosen,
-      thingShapes: allThings.flatMap(({ object, x: left, y: down, scale }) => shapesOf(shared.project, object).map((shape) => ({ ...shape, form: moveForm(scaleForm(shape.form, scale), left, down) }))),
+      shapes: allShapes, showShapes: looks.shapes, camera: cameraOf(shared.project, room), chosen, arrival: arrival(),
     });
   }
 
@@ -173,7 +241,8 @@ export function roomPanel(shared: Shared, room: string, actions: { play(): void;
     middle: element("div", "jq-center", element("p", "jq-hint", "Drag things to their place. Drag objects in from the list on the left. The dashed frame is what the camera shows."), view.element),
     side: element("div", "", element("div", "jq-properties", element("h2", "", "Room"), title.element, button({ icon: Play, label: "Play", variant: "brand", onClick: actions.play }),
       addObject.element, addSheet.element,
-      element("div", "jq-pair", button({ icon: Plus, label: "Wall", onClick: () => add("solid") }), button({ icon: Plus, label: "Area", onClick: () => add("area") })),
+      element("div", "jq-three", button({ icon: Plus, label: "Wall", onClick: () => add("solid") }), button({ icon: Plus, label: "Area", onClick: () => add("area") }),
+        button({ icon: Plus, label: "Exit", hint: "A way out that can't be seen, such as the end of a road", onClick: addExit })),
       element("h2", "", "In this room"), list), itemFields, fields.element,
     element("div", "jq-properties", element("h2", "", "View"), showShapes.element, snap.element, button({ icon: X, label: "Delete room", onClick: () => deleteScene(shared, room) }))),
     refresh,

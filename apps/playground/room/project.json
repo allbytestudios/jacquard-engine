@@ -2,6 +2,8 @@
   "layers": ["walls", "people"],
   "sheets": {
     "floor": { "image": "floor" },
+    "grass": { "image": "grass" },
+    "house": { "image": "house", "feet": [150, 200] },
     "table": { "image": "table", "feet": [50, 65] },
     "chest": { "image": "chest", "feet": [25, 32] },
     "chest-open": { "image": "chestOpen", "feet": [25, 32] },

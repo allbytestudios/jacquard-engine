@@ -11,7 +11,7 @@ export interface GameView {
   destroy(): void;
 }
 
-export interface GameOptions extends Omit<WorldOptions, "keys"> {
+export interface GameOptions extends Omit<WorldOptions, "keys" | "screen"> {
   images: AssetManifest["images"];
   screen: RendererOptions;
   /** What the picture is and how to play, for people who can't see it. */
@@ -28,7 +28,7 @@ export async function showGame(host: HTMLElement, { images, screen, label, keys:
   const keys = new KeyInput(window, bindings);
   let renderer;
   try {
-    const world = await World.open({ ...options, keys });
+    const world = await World.open({ ...options, keys, screen });
     renderer = await createRenderer(screen);
     const { canvas } = renderer;
     canvas.setAttribute("role", "img");
@@ -39,14 +39,15 @@ export async function showGame(host: HTMLElement, { images, screen, label, keys:
       const { image, ...cut } = world.project.sheets[name]!;
       return { ...cut, picture: assets.image(image), detail: detail(image) };
     }));
-    const drawn = renderer;
+    const drawn = renderer, curtain = renderer.cover(screen.background);
     const loop = new GameLoop({
       update: (dt) => world.update(dt),
       render: () => {
         const { camera } = world;
-        if (camera) layer.lookAt(camera.worldPosition.x, camera.worldPosition.y, camera.zoom);
+        if (camera) layer.lookAt(camera.center.x, camera.center.y, camera.zoom);
         const { rows, count } = world.core.drawing;
         layer.draw(rows, count);
+        curtain.alpha = world.fade;
         drawn.render();
       },
     });

@@ -1,5 +1,5 @@
 import { Emitter } from "@jacquard-engine/core";
-import type { AnyNode, Node } from "./nodes";
+import type { AnyNode, Character, Node } from "./nodes";
 import type { World } from "./world";
 
 /**
@@ -11,10 +11,19 @@ export abstract class Script<On extends AnyNode = Node, Signals extends object =
   readonly node!: On;
   readonly world!: World;
 
+  /** A name for this node that no other one in the game has. Use it to keep something in `world.memory` while the player is in another room. */
+  get key(): string {
+    const names: string[] = [];
+    for (let node: AnyNode = this.node; node.parent; node = node.parent) names.unshift(node.name);
+    return [this.world.room, ...names].join("/");
+  }
+
   /** Once, when the whole scene is there. */
   ready(): void {}
   /** In every update. `dt` is how many seconds have passed. */
   update(_dt: number): void {}
+  /** When someone comes from another room to this node, before `ready`. */
+  arrive(_who: Character): void {}
   /** When its node is removed. */
   removed(): void {}
 }

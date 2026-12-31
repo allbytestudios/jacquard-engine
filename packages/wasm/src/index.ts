@@ -15,6 +15,7 @@ interface Exports {
   play(node: number, animation: number): void;
   showFrame(node: number, frame: number): void;
   move(character: number, dx: number, dy: number): void;
+  contains(area: number, x: number, y: number): number;
   begin(root: number): void;
   finish(root: number, dt: number): void;
   numbersAt(): number;
@@ -95,6 +96,11 @@ export class Core {
     this.wasm.move(character, dx, dy);
     // A move doesn't add nodes. Only if the memory itself grew are the views empty.
     if (this.numbers.length === 0) this.refresh();
+  }
+
+  /** Whether a place is in an area, where that was after the last update. */
+  contains(area: number, x: number, y: number): boolean {
+    return this.wasm.contains(area, x, y) !== 0;
   }
 
   /** Call it before the scripts of an update, and `finish` after them. */

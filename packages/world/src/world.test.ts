@@ -2,7 +2,7 @@ import { Emitter } from "@jacquard-engine/core";
 import { Draw } from "@jacquard-engine/wasm";
 import { describe, expect, it } from "vitest";
 import type { NodeFile, ProjectFile } from "./files";
-import { AnimatedSprite, Area, Character, Node, Shape, Solid, Sprite } from "./nodes";
+import { AnimatedSprite, Area, Camera, Character, Node, Shape, Solid, Sprite } from "./nodes";
 import { Script, type Scripts } from "./script";
 import { Walk } from "./walk";
 import { World } from "./world";
@@ -313,7 +313,7 @@ describe("mistakes in a file", () => {
     await wrong([{ kind: "Sprite", sheet: "strip", cell: 4 }]).toThrow('sheet "strip" has 4 cells, so there is no cell 4');
     await wrong([{ kind: "Character", name: "me" }]).toThrow("start › me: a Character needs a Shape with a circle");
     await wrong([{ kind: "Shape", circle: 1 }]).toThrow("a Shape has to be in a Solid, a Character or an Area");
-    await wrong([{ kind: "Solid", children: [{ kind: "Shape", circle: 1, box: [1, 1] }] }]).toThrow("a Shape needs one of circle, outline or box");
+    await wrong([{ kind: "Solid", children: [{ kind: "Shape", circle: 1, box: [1, 1] }] }]).toThrow("a Shape needs one of circle, capsule, outline or box");
     await wrong([{ name: "a" }, { name: "a" }]).toThrow('start: two of its children are called "a"');
     await wrong([{ name: "a", scripts: { Speedy: { sped: 2 } } }], {}, { Speedy }).toThrow('start › a, Speedy: "sped" is not something it has. It has speed');
     await wrong([{ name: "a", scripts: { Speedy: { speed: "2" } } }], {}, { Speedy }).toThrow('start › a, Speedy, speed: expected something like 1, not "2"');
@@ -361,5 +361,141 @@ describe("Walk", () => {
 
   it("stands still when a wall stops it, but turns to it", async () => {
     expect((await walk(["up"], 1)).state()).toEqual(["up", "stand-up"]);
+  });
+});
+
+/** A trigger as a game would write it: whoever comes in goes to another room, and whoever arrives stands below it. */
+class Exit extends Script {
+  to = "";
+  at = "";
+  distance = 0;
+  override ready() { this.node.find("entry", Area).on("enter", (who) => this.world.go(this.to, { at: this.at, who })); }
+  override arrive(who: Character) {
+    who.worldPosition = { x: this.node.worldPosition.x, y: this.node.worldPosition.y + this.distance };
+    who.script(Walk).facing = "down";
+  }
+}
+
+describe("rooms", () => {
+  const animations = { person: Object.fromEntries(["down", "up", "left", "right"].flatMap((way) => ["walk", "stand"].map((what) => [`${what}-${way}`, { sheet: "dot" }]))) };
+  const player: NodeFile = { kind: "Character", scripts: { Walk: { speed: 100 } }, children: [{ kind: "AnimatedSprite", name: "body", animations: "person" }, { kind: "Shape", circle: 5 }] };
+  const door: NodeFile = { scripts: { Exit: {} }, children: [{ kind: "Sprite", name: "picture", sheet: "dot" }, area("near", box(-20, 0, 20, 40)), area("entry", box(-10, 0, 10, 10))] };
+  const leads = (to: string, at: string, x: number): NodeFile => ({ scene: "door", name: "door", x, scripts: { Exit: { to, at, distance: 30 } } });
+  /** Two rooms with a door in the wall at the top, so that the way back is the way he already walks. The player is only placed in the first. */
+  async function twoRooms(more: Record<string, NodeFile> = {}) {
+    const held = new Set<string>(), pressed = new Emitter<{ press: string }>();
+    const keys = { isDown: (action: string) => held.has(action), on: pressed.on.bind(pressed) };
+    const things = (...children: NodeFile[]): NodeFile => ({ name: "things", sorted: true, children });
+    const world = await World.open({
+      project: { sheets: { dot: { image: "dot" } }, animations, scenes: {
+        player, door,
+        house: { children: [{ kind: "Camera" }, solid("walls", box(-100, 0, 100, 100)), things(leads("yard", "things/door", 0), { scene: "player", name: "hero", x: 0, y: 40 })] },
+        yard: { children: [{ kind: "Camera", follow: true, smooth: 5, limits: [-500, 0, 500, 600] }, solid("walls", box(-500, 0, 500, 600)), things(leads("house", "things/door", 50))] },
+        ...more,
+      } },
+      start: "house", scripts: { Walk, Exit }, keys: keys as never, screen: { width: 200, height: 100 },
+    });
+    return { world, held, pressed, run: (seconds: number) => { for (let i = 0; i < Math.round(seconds * 60); i++) world.update(1 / 60); } };
+  }
+
+  it("brings the player through a door, to the front of the other one", async () => {
+    const { world, held, run } = await twoRooms();
+    const visited: string[] = [];
+    world.on("room", (name) => visited.push(name));
+    const before = world.root.find("things/hero");
+    held.add("up");
+    run(0.4);
+    expect(world.fade).toBeGreaterThan(0);
+    held.clear();
+    run(1);
+    expect([visited, world.room, world.fade]).toEqual([["yard"], "yard", 0]);
+    const hero = world.root.find("things/hero", Character);
+    expect([hero === world.player, before.removed, hero.worldPosition, hero.script(Walk).facing]).toEqual([true, true, near(50, 30), "down"]);
+    // Nothing of the first room is left: walking there would need its walls.
+    held.add("down");
+    run(3);
+    expect(hero.y).toBeCloseTo(330, 0);
+  });
+
+  it("stands still while the screen goes dark, for keys too", async () => {
+    const { world, held, pressed, run } = await twoRooms();
+    let presses = 0;
+    world.keys.on("press", () => presses++);
+    pressed.emit("press", "use");
+    const { y } = world.player!;
+    world.go("yard");
+    held.add("down");
+    pressed.emit("press", "use");
+    run(0.2);
+    expect([world.player!.y, presses, world.room]).toEqual([y, 1, "house"]);
+    world.go("house"); // too late, he is already leaving
+    run(0.1);
+    expect(world.room).toBe("yard");
+  });
+
+  it("remembers what a script keeps, with a name of its own", async () => {
+    const { world, run } = await twoRooms();
+    const key = world.root.find("things/door").script(Exit).key;
+    expect(key).toBe("house/things/door");
+    world.memory.set(key, "open");
+    world.go("yard");
+    run(1);
+    expect([world.memory.get(key), world.root.find("things/door").script(Exit).key]).toEqual(["open", "yard/things/door"]);
+  });
+
+  it("stays in the old room when the new one has a mistake", async () => {
+    const { world, run } = await twoRooms({ broken: { children: [{ name: "fine" }, { kind: "Sprite" }] } });
+    run(0.1);
+    const { count } = world.core.drawing;
+    expect(() => world.go("cellar")).toThrow('there is no scene "cellar"');
+    world.go("broken");
+    expect(() => run(1)).toThrow("a Sprite needs a sheet");
+    run(1);
+    expect([world.room, world.fade, world.core.drawing.count]).toEqual(["house", 0, count]);
+    world.go("yard", { at: "things/gate", who: world.player! });
+    expect(() => run(1)).toThrow('It has "door"');
+    expect(world.room).toBe("house");
+  });
+
+  it("changes rooms a thousand times without growing", async () => {
+    const { world, run } = await twoRooms();
+    const go = () => {
+      world.go(world.room === "house" ? "yard" : "house", { at: "things/door", who: world.player! });
+      run(0.3);
+    };
+    for (let i = 0; i < 4; i++) go();
+    const ids = () => new Set([...(function* all(node: Node): Iterable<number> { yield node.id; for (const child of node.children) yield* all(child); })(world.root)]);
+    const highest = Math.max(...ids());
+    for (let i = 0; i < 1000; i++) go();
+    expect(world.room).toBe("house");
+    expect(Math.max(...ids())).toBeLessThanOrEqual(highest + 20);
+  });
+
+  it("has a camera that follows calmly and stops at the edges", async () => {
+    const { world, held, run } = await twoRooms();
+    expect(world.camera!.center).toEqual({ x: 0, y: 0 }); // this one stays where it is
+    world.go("yard", { at: "things/door", who: world.player! });
+    run(0.3);
+    // It is there at once, and shows nothing above the wall: half of the screen is 50 high.
+    expect(world.camera!.center).toEqual(near(50, 50));
+    held.add("right");
+    run(1);
+    const behind = world.player!.x - world.camera!.center.x;
+    expect(behind).toBeGreaterThan(10);
+    expect(behind).toBeLessThan(22); // 100 in a second, divided by 5
+    run(6);
+    expect(world.camera!.center).toEqual(near(400, 50));
+    held.clear();
+    run(3);
+    expect(world.camera!.center).toEqual(near(400, 50));
+  });
+
+  it("keeps a room that is smaller than the screen in the middle", async () => {
+    const { root } = await open([{ kind: "Camera", name: "camera", zoom: 2, x: 30 }]);
+    const camera = root.find("camera", Camera);
+    camera.limits = { left: 0, top: 0, right: 60, bottom: 400 };
+    camera.look(0, undefined, { width: 200, height: 100 });
+    expect(camera.center).toEqual({ x: 30, y: 25 });
+    await expect(open([{ kind: "Camera", limits: [0, 0, -5, 5] }])).rejects.toThrow("expected [left, top, right, bottom]");
   });
 });

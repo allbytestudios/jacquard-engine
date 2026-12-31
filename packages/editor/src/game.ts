@@ -4,6 +4,7 @@ import { walkingKeys } from "@jacquard-engine/core";
 import { element } from "@jacquard-engine/studio/src/ui";
 import { Area, showGame, Walk, type AnyNode, type GameOptions, type GameView, type ProjectFile } from "@jacquard-engine/world";
 import { switchField } from "./fields";
+import { Door } from "./starter/door";
 import type { ObjectShape } from "./objects";
 import { COLORS, paintShape } from "./paint-shapes";
 
@@ -16,8 +17,8 @@ export interface GameDialog {
   images: GameOptions["images"];
   start: string;
   screen: { width: number; height: number };
-  /** The shapes of the nodes at these paths, measured from the node. Without a path they are the scene's own. */
-  shapes: readonly { path?: string; shapes: readonly ObjectShape[] }[];
+  /** The shapes of the nodes at these paths in a room, measured from the node. Without a path they are the room's own. */
+  shapes(room: string): readonly { path?: string; shapes: readonly ObjectShape[] }[];
   showShapes: boolean;
   /** What to call an area. Default is its own name. */
   areaName?(path: string | undefined, area: string): string;
@@ -45,7 +46,7 @@ export async function playInDialog(parent: HTMLElement, options: GameDialog): Pr
   dialog.open = true;
   let opened: GameView;
   try {
-    opened = await showGame(place, { images, keys: walkingKeys, scripts: { Walk }, start, screen: { ...screen, background: "#0d1628" }, label, project: files });
+    opened = await showGame(place, { images, keys: walkingKeys, scripts: { Walk, Door }, start, screen: { ...screen, background: "#0d1628" }, label, project: files });
   } catch (error) {
     dialog.remove();
     throw error;
@@ -53,22 +54,32 @@ export async function playInDialog(parent: HTMLElement, options: GameDialog): Pr
   if (!dialog.isConnected) return opened.destroy(); // it was closed while the game was opening
   view = opened;
 
-  const { root } = opened.world;
-  const nodes = options.shapes.map(({ path, shapes }) => ({ path, shapes, node: path === undefined ? root : root.find(path) }));
   const inside = new Set<string>();
-  for (const { path, node } of nodes) {
-    for (const area of areasIn(node, path === undefined ? nodes.map((one) => one.node) : [])) {
-      const name = areaName(path, area.name);
-      const tell = () => (notice.textContent = inside.size > 0 ? `In the area ${[...inside].join(" and ")}` : "");
-      const note = (is: boolean) => () => {
-        inside[is ? "add" : "delete"](name);
-        tell();
-      };
-      area.on("enter", note(true));
-      area.on("leave", note(false));
-      if (area.visitors.size > 0) note(true)(); // someone started in it
+  let nodes: { path?: string; shapes: readonly ObjectShape[]; node: AnyNode }[] = [];
+  const openRoom = (room: string) => {
+    const { root } = opened.world;
+    nodes = options.shapes(room).map(({ path, shapes }) => ({ path, shapes, node: path === undefined ? root : root.find(path) }));
+    inside.clear();
+    notice.textContent = "";
+    for (const { path, node } of nodes) {
+      for (const area of areasIn(node, path === undefined ? nodes.map((one) => one.node) : [])) {
+        const name = areaName(path, area.name);
+        const tell = () => (notice.textContent = inside.size > 0 ? `In the area ${[...inside].join(" and ")}` : "");
+        const note = (is: boolean) => () => {
+          inside[is ? "add" : "delete"](name);
+          tell();
+        };
+        area.on("enter", note(true));
+        area.on("leave", note(false));
+        if (area.visitors.size > 0) note(true)(); // someone started in it
+      }
     }
-  }
+  };
+  openRoom(start);
+  opened.world.on("room", (room) => {
+    dialog.label = room;
+    openRoom(room);
+  });
   Object.assign(lines, { width: screen.width * 2, height: screen.height * 2 });
   place.append(lines);
   const context = lines.getContext("2d")!;
@@ -77,7 +88,7 @@ export async function playInDialog(parent: HTMLElement, options: GameDialog): Pr
     context.setTransform(2, 0, 0, 2, 0, 0);
     context.clearRect(0, 0, screen.width, screen.height);
     if (!showShapes) return;
-    const { camera } = opened.world, zoom = camera?.zoom ?? 1, middle = camera?.worldPosition ?? { x: 0, y: 0 };
+    const { camera } = opened.world, zoom = camera?.zoom ?? 1, middle = camera?.center ?? { x: 0, y: 0 };
     for (const { path, shapes, node } of nodes) {
       const { x, y } = node.worldPosition, scale = node.worldScale;
       const at = (px: number, py: number) => [screen.width / 2 + (x + px * scale - middle.x) * zoom, screen.height / 2 + (y + py * scale - middle.y) * zoom] as const;

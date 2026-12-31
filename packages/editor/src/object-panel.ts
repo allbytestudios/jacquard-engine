@@ -1,5 +1,6 @@
 import { button, element, icon } from "@jacquard-engine/studio/src/ui";
 import { Footprints, Plus, X } from "lucide";
+import { isDoor, redirect, roomsWithDoorTo } from "./doors";
 import type { Panel, Shared } from "./editor";
 import { nameField, numberField } from "./fields";
 import {
@@ -18,13 +19,14 @@ export function sceneName(shared: Shared, scene: string): ReturnType<typeof name
   return nameField("Name", (to) => {
     if (to.includes("/")) shared.say("A name can't have a / in it.");
     else if (Object.hasOwn(shared.project.files.scenes, to)) shared.say(`There is already an object or a room called ${to}.`);
-    else shared.edit((before) => renameObject(before, scene, to), undefined, { kind: "object", name: to });
+    else shared.edit((before) => redirect(renameObject(before, scene, to), scene, to, (path) => path), undefined, { kind: "object", name: to });
   });
 }
 
 export function deleteScene(shared: Shared, scene: string): void {
-  const uses = usesOfObject(shared.project, scene);
+  const uses = usesOfObject(shared.project, scene), doors = roomsWithDoorTo(shared.project, scene);
   if (uses.length > 0) shared.say(`${scene} is in ${uses.join(", ")}. Delete it there first.`);
+  else if (doors.length > 0) shared.say(`A door in ${doors.join(" and ")} leads to ${scene}. Let it lead somewhere else first.`);
   else shared.edit((before) => removeObject(before, scene));
 }
 
@@ -80,11 +82,11 @@ export function objectPanel(shared: Shared, object: string, actions: { tryIt(): 
 
   return {
     middle: element("div", "jq-center", element("p", "jq-hint", "Drag a shape or its corners. Everything is measured from the feet, where the red lines meet."), view.element),
-    side: element("div", "", element("div", "jq-properties", element("h2", "", character ? "Character" : "Object"), title.element, scale.element, ...(character ? [speed.element] : []),
+    side: element("div", "", element("div", "jq-properties", element("h2", "", character ? "Character" : isDoor(shared.project, object) ? "Door" : "Object"), title.element, scale.element, ...(character ? [speed.element] : []),
       button({ icon: Footprints, label: "Try it", variant: "brand", onClick: actions.tryIt }),
       element("h2", "", "Shapes"), list,
       element("div", "jq-actions", ...(character ? [] : [button({ icon: Plus, label: "Solid", onClick: () => add("solid") })]), button({ icon: Plus, label: "Area", onClick: () => add("area") }))),
-      fields.element,
+      ...(isDoor(shared.project, object) ? [element("p", "jq-note jq-properties", "People leave through the area “entry”. Add an area called “near” to show the picture only while someone is in that area, such as a door that opens. Where it leads is chosen in the room.")] : []), fields.element,
       element("div", "jq-properties", button({ icon: X, label: "Delete object", onClick: () => deleteScene(shared, object) }))),
     refresh,
     destroy: () => view.destroy(),

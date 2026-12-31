@@ -1,6 +1,6 @@
 # Design: nodes, scenes and the visual editor
 
-Status: 2026-12-30. Steps A to D are built (section 5). The rest is a design.
+Status: 2026-12-30. Steps A to D and doors are built (section 5). The rest is a design. What to do next is in `README.md`.
 
 **The owner's direction:** everything happens in the browser: writing code, making the game and running it. Import a sprite sheet and say how many frames it
 has. See the animation and control its timing. Draw collision shapes at the size of the sprite, and over a background. Place backgrounds and assets, each
@@ -30,7 +30,7 @@ A browser gives WebAssembly no direct access to the screen, keys or sound: JavaS
 - A small room doesn't need this: even 100 characters in TypeScript use half a percent of the 16.7 milliseconds an update may take. The gain is for large scenes and
   slow devices.
 
-**The language of the core (proposed): AssemblyScript.** It looks like TypeScript, so people who learn here can read the engine. Its compiler is JavaScript and
+**The language of the core: AssemblyScript.** It looks like TypeScript, so people who learn here can read the engine. Its compiler is JavaScript and
 WASM itself, about 2.8 MB to download, so it should run in a browser; we still have to try that. Rust and C++ have better tools, but no practical way to compile them in a browser tab.
 
 **Game code (the owner, 2026-12-30): performance first. Ideally TypeScript on a WASM core, unless something faster is worth it.** Measured with one script (chase the player
@@ -208,8 +208,20 @@ matched the earlier TypeScript version in 300,000 random moves, and that version
 - "Room with this floor" makes one as large as a picture, with walls around it and a camera that shows it. Objects are placed from a list or dragged in. Pictures can be behind the objects or in front of them.
 - Drag, nudge, copy (Ctrl+D), remove, size, snap, undo. Walls and areas are the same shapes as in objects. The editor draws in the engine's own order, and a test compares the two.
 - A picture as large as one that is already in the room lands exactly on it, because artists draw the layers of a room that way.
-- "Play" runs the room in the engine, with the shapes over it if you like. It is on the page itself, not in the sandbox: only the engine's own `Walk` script runs, never code from a project.
-- Not yet: other scripts, a second room behind a door, a tree where one thing can be put in another, the running game's live tree, and a camera that follows.
+- "Play" runs the room in the engine, with the shapes over it if you like. It is on the page itself, not in the sandbox: only scripts that come with the editor run, never code from a project.
+- Not yet: other scripts, a tree where one thing can be put in another, and the running game's live tree.
+
+**The first part of step E was built on 2026-12-30:** doors and large rooms. Backdrops are still to do.
+- **The engine knows no doors** (the owner's decision). A door is a custom trigger: an area that notices someone, and a script that decides what happens. The engine only has the parts for it: `Area`, `world.go`, `arrive` and `world.memory`.
+- `packages/editor/src/starter/door.ts` is a **script to start from**. The editor runs it until a project can hold its own scripts, and then it becomes a file in the project that people can change. It is, as in Godot, on a scene with a setting for the scene behind it. `to` is the room, and `at` is the door there where someone comes out. In front of it they stand
+  `distance` away and look the way it `facing` says. So there are no positions to keep for each pair of rooms, and two doors can lead to the same room.
+- **Nobody bounces back.** Someone who starts in a door has to step out first, and someone who arrives has to let go of the keys once before that door works again.
+- `world.go(room, { at, who })` changes the room. The screen goes dark in a quarter of a second, and meanwhile the game stands still, keys too. The new room is made completely before the old one goes, so with a mistake in it the player stays where
+  they were. The player character of the new room arrives, or else the same character is made there.
+- The nodes of a room are gone when the player leaves. What has to last goes into `world.memory`, and `this.key` gives a script a name of its own for that. Saved games can be made from it later.
+- The **camera** can follow the player (`follow`, `smooth`) and stop at the edges (`limits`). After a door it is there at once.
+- In the editor: "New door" on a sheet, "Exit" in a room for a way out without a picture, and "Leads to" for a door that stands in a room. The door on the other side leads back by itself. New names keep doors working.
+- Pictures of all rooms are still loaded at the start.
 
 Measured in Node on the owner's computer, in milliseconds for one update of characters that each have a shape and an animation:
 
@@ -232,11 +244,9 @@ Measured in Node on the owner's computer, in milliseconds for one update of char
 
 Learners need the editor for their own room (book 201), not before. Programming 101 doesn't wait for it.
 
-## 7. To decide
+## 7. Compared with Estella (read 2026-12-30, not run)
 
-Whether we compile TypeScript to WASM ourselves, for fast scripts (section 8). Not before a game needs it.
-
-## 8. Compared with Estella (read 2026-12-30, not run)
+The first look, on how it is built. What it does is in `specs/`, and what we take from it in `CHOICES.md`.
 
 [Estella](https://github.com/esengine/estella) is a 2D and 3D engine with the same split as ours: a WASM core (C++) and games in TypeScript. We read its code and guides at commit `e5462061`
 (26 December 2026). Its engine is Apache 2.0. Its editor is a Windows and Mac download, and has been closed since v0.55.0, the last open version.
@@ -254,7 +264,7 @@ Its own figures, not checked by us: the engine file is 2.1 MB (0.67 MB compresse
 - Speed tests that compare the final positions, so that a fast but wrong version fails.
 
 **Later: compile ordinary TypeScript to WASM.** Estella translates a strict part of TypeScript to WASM, and refuses the rest with a line and a reason. Users keep one language.
-It goes through C and a large toolchain, so not in a browser. For us this would be a better "fast script" than AssemblyScript, if we can do it in the browser.
+It goes through C and a large toolchain, so not in a browser. For us this would be a better "fast script" than AssemblyScript, if we can do it in the browser. Not before a game needs it.
 
 **Different on purpose**
 - Estella keeps separate lists of data (entities, components, systems). We keep a tree of nodes, which is easier to learn. Our core can still store the data in packed lists.

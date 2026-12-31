@@ -1,5 +1,6 @@
 import { Emitter, type Point } from "@jacquard-engine/core";
 import { Flag, Int, Kind, Num, numberAt, wholeAt } from "@jacquard-engine/wasm";
+import type { NodeFile } from "./files";
 import type { AnyScript, ScriptClass } from "./script";
 import type { World } from "./world";
 
@@ -18,6 +19,10 @@ export class Node<Signals extends object = object> extends Emitter<Signals> {
   private inside: AnyNode[] = [];
   private above: AnyNode | undefined;
   private gone = false;
+  /** For the world: in which round of noticing this node was new, or began to notice. */
+  since: number;
+  /** What a scene file says about it, if it comes from one. */
+  file: NodeFile | undefined;
   /** The scripts attached to it. */
   readonly scripts: AnyScript[] = [];
 
@@ -30,6 +35,7 @@ export class Node<Signals extends object = object> extends Emitter<Signals> {
     this.world = above?.world ?? (parent as World);
     this.id = this.world.core.create((this.constructor as typeof Node).kind);
     this.world.remember(this);
+    this.since = this.world.round;
     above?.add(this);
   }
 
@@ -58,6 +64,11 @@ export class Node<Signals extends object = object> extends Emitter<Signals> {
       y = node.y + y * node.scale;
     }
     return { x, y };
+  }
+  set worldPosition({ x, y }) {
+    const { above } = this, from = above?.worldPosition ?? { x: 0, y: 0 }, size = above?.worldScale ?? 1;
+    this.x = (x - from.x) / size;
+    this.y = (y - from.y) / size;
   }
 
   /** How many times larger it is than its own size, with the scale of everything it is in. */
@@ -185,17 +196,28 @@ export class AnimatedSprite extends Sprite<{ end: string }> {
   }
 }
 
-/** The form of what it is in: a circle, or an outline with any number of corners. */
+/** The form of what it is in: a circle, a capsule, or an outline with any number of corners. */
 export class Shape extends Node {
   static override readonly kind = Kind.Shape;
 
   /** Whether it is a circle. */
-  get round(): boolean { return this.number(Num.radius) > 0; }
+  get round(): boolean { return this.number(Num.radius) > 0 && this.int(Int.count) === 0; }
 
   setCircle(radius: number): void {
     if (!(radius > 0)) throw new Error(`The circle "${this.name}" needs a radius above 0`);
     if (this.removed) return;
     this.world.core.setOutline(this.id, []);
+    this.setNumber(Num.radius, radius);
+  }
+
+  /** A line with round ends, as wide and high as this. The longer way is the way it points. */
+  setCapsule(width: number, height: number): void {
+    if (!(width > 0 && height > 0)) throw new Error(`The capsule "${this.name}" needs a width and a height above 0`);
+    if (this.removed) return;
+    const radius = Math.min(width, height) / 2;
+    if (width === height) return this.setCircle(radius);
+    const x = width / 2 - radius, y = height / 2 - radius;
+    this.world.core.setOutline(this.id, [-x, -y, x, y]);
     this.setNumber(Num.radius, radius);
   }
 
@@ -234,8 +256,8 @@ export class Character extends Node {
     this.blockedBy = ["walls"];
   }
 
-  /** The layer it is in. Only areas that notice this layer see it. */
-  set layer(name: string) { this.setInt(Int.layer, this.world.layers([name])); }
+  /** The layer it is in, or several. Only areas that notice one of them see it. */
+  set layer(names: string | readonly string[]) { this.setInt(Int.layer, this.world.layers([names].flat())); }
   /** The layers with solids that stop it. */
   set blockedBy(names: readonly string[]) { this.setInt(Int.mask, this.world.layers(names)); }
 
@@ -249,27 +271,89 @@ export class Character extends Node {
   }
 }
 
-/** A place that notices who comes in and goes out. Its shapes are its children. */
-export class Area extends Node<{ enter: Character; leave: Character }> {
+/**
+ * A place that notices who comes in and goes out. Its shapes are its children. It notices characters by their feet (`enter`, `leave`, `visitors`), and other areas
+ * by their shapes (`areaEnter`, `areaLeave`, `areas`), but never the character that it belongs to.
+ *
+ * It looks once in every update, after the scripts, and then says what changed. First it says who left and then who came in, so a script that remembers "the one I am at" ends with
+ * the right one. Someone who is removed, or an area that is switched off, also counts as leaving.
+ */
+export class Area extends Node<{ enter: Character; leave: Character; areaEnter: Area; areaLeave: Area }> {
   static override readonly kind = Kind.Area;
   /** Who is in it now. */
   readonly visitors: ReadonlySet<Character> = new Set();
+  /** The areas that overlap it now. */
+  readonly areas: ReadonlySet<Area> = new Set();
+  /** For the world: who was in it from the start. */
+  readonly fromStart = new Set<Character | Area>();
 
   constructor(parent: AnyNode | World, name: string) {
     super(parent, name);
     this.notices = ["people"];
   }
 
+  /** Whether it notices anything right now. Others can still notice it. */
   get active(): boolean { return this.flag(Flag.active); }
-  set active(value) { this.setFlag(Flag.active, value); }
-  /** The layers with characters that it notices. */
+  set active(value) {
+    if (value && !this.active) this.since = this.world.round;
+    this.setFlag(Flag.active, value);
+  }
+  /** The layers with characters and areas that it notices. */
   set notices(names: readonly string[]) { this.setInt(Int.mask, this.world.layers(names)); }
+  /** The layer it is in, or several. Without one, which is how it starts, no other area notices it. */
+  set layer(names: string | readonly string[]) { this.setInt(Int.layer, this.world.layers([names].flat())); }
+
+  /** The character that this area belongs to, such as the one whose reach it is. */
+  get owner(): Character | undefined {
+    let node: AnyNode | undefined = this.parent;
+    while (node && !(node instanceof Character)) node = node.parent;
+    return node;
+  }
+
+  /** Whether someone who is in it came in from outside. It is false for who was there from the start: when the room began, when one of them was made, or when the area was switched on. */
+  walkedIn(who: Character | Area): boolean {
+    return (who instanceof Area ? this.areas.has(who) : this.visitors.has(who)) && !this.fromStart.has(who);
+  }
+
+  /** Whether a place in the world is in it, also while it isn't active. */
+  contains({ x, y }: Point): boolean {
+    return !this.removed && this.world.core.contains(this.id, x, y);
+  }
 }
 
-/** What the screen shows: this place in the middle, enlarged by `zoom`. */
+/** The edges of a part of the world. */
+export interface Limits { left: number; top: number; right: number; bottom: number }
+
+/** What the screen shows: this place in the middle, enlarged by `zoom`. It can follow the player instead. */
 export class Camera extends Node {
   static override readonly kind = Kind.Camera;
   zoom = 1;
+  /** Follows whoever the player walks with. */
+  follow = false;
+  /** How quickly it follows: 5 is calm, 20 is quick. With 0 it is always exactly there. */
+  smooth = 0;
+  /** It shows nothing beyond these. A room that is smaller than the screen stays in the middle. */
+  limits: Limits | undefined;
+  private middle: Point | undefined;
+
+  /** The place that is in the middle of the screen now. */
+  get center(): Point { return this.middle ?? this.worldPosition; }
+
+  /** Goes to where it should be. The world calls this after every update. */
+  look(dt: number, player: Point | undefined, screen: { width: number; height: number }): void {
+    const to = this.follow && player ? player : this.worldPosition, { limits, zoom, middle } = this;
+    if (limits) {
+      to.x = stay(to.x, limits.left, limits.right, screen.width / zoom);
+      to.y = stay(to.y, limits.top, limits.bottom, screen.height / zoom);
+    }
+    // The part of the way that is left after some time is the same at any number of updates.
+    const left = this.follow && middle && this.smooth > 0 ? Math.exp(-this.smooth * dt) : 0;
+    this.middle = middle ? { x: to.x + (middle.x - to.x) * left, y: to.y + (middle.y - to.y) * left } : to;
+  }
+}
+
+function stay(at: number, from: number, to: number, size: number): number {
+  return to - from <= size ? (from + to) / 2 : Math.min(to - size / 2, Math.max(from + size / 2, at));
 }
 
 /** The kinds a scene file can use. */

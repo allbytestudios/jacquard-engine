@@ -121,18 +121,18 @@ export async function openRoom(parent: HTMLElement, project: Project, pictures: 
       },
     },
     images, start: room, screen: SCREEN, showShapes: thing !== undefined || walk === undefined,
-    shapes: [{ path: "things/walker", shapes: walker.shapes }, ...(thing ? [{ path: "things/object", shapes: thing.shapes }] : [])],
+    shapes: () => [{ path: "things/walker", shapes: walker.shapes }, ...(thing ? [{ path: "things/object", shapes: thing.shapes }] : [])],
   });
   return undefined;
 }
 
-/** Plays a room of the project. Characters walk with their own animations. */
+/** Plays a room of the project, and the ones behind its doors. Characters walk with their own animations. */
 export async function playRoom(parent: HTMLElement, project: Project, room: string): Promise<void> {
   const files = structuredClone(project.files), animations = (files.animations ??= {});
   const stuck: string[] = [];
   let walkers = 0;
   for (const [name, scene] of Object.entries(files.scenes)) {
-    const copy = withoutScripts(scene, ["Walk"]);
+    const copy = withoutScripts(scene, ["Walk", "Door"]);
     files.scenes[name] = copy;
     if (copy.kind !== "Character" || !copy.scripts?.Walk) continue;
     // `Walk` plays walk-down, stand-down and so on. The project may have other names for them, or no pictures for standing.
@@ -151,13 +151,17 @@ export async function playRoom(parent: HTMLElement, project: Project, room: stri
   const things = thingsIn(project, room);
   for (const { object } of things) if (files.scenes[object]?.scripts?.Walk) walkers++;
   // Someone who can't walk has no script any more, so settings for it have to go too.
-  for (const { node } of placed(files.scenes[room]!)) if (stuck.includes(String(node.scene))) delete node.scripts;
+  for (const { node } of Object.values(files.scenes).flatMap(placed)) {
+    if (stuck.includes(String(node.scene))) delete node.scripts;
+    const to = node.scripts?.Door?.to;
+    if (to !== undefined && !Object.hasOwn(files.scenes, String(to))) delete node.scripts!.Door!.to;
+  }
   const here = stuck.filter((name) => things.some(({ object }) => object === name));
   const note = here.length > 0 ? `${here.join(", ")} can't walk: that needs all eight directions.` : walkers === 0 ? "Nobody is here to walk with yet. Place a character." : "";
   await playInDialog(parent, {
     title: room, label: `The room ${room}, to walk around in.`, note, files, start: room, screen: ROOM_SCREEN, showShapes: false,
     images: Object.fromEntries(Object.entries(project.pictures).map(([name, url]) => [name, { url }])),
-    shapes: [{ shapes: shapesOf(project, room) }, ...things.map(({ path, object }) => ({ path, shapes: shapesOf(project, object) }))],
+    shapes: (now) => [{ shapes: shapesOf(project, now) }, ...thingsIn(project, now).map(({ path, object }) => ({ path, shapes: shapesOf(project, object) }))],
     areaName: (path, area) => (path === undefined ? area : `${area} of ${path.split("/").at(-1)}`),
   });
 }

@@ -1,4 +1,4 @@
-// Characters that walk into solids, and areas that notice them. Only the circle at a character's feet counts.
+// Characters that walk into solids, and areas that notice characters and other areas. Of a character only the circle at its feet counts.
 import { Flag, Happened, Int, Kind, Num } from "./layout";
 import { capacity, has, int, num, place, points, setNum, used } from "./nodes";
 import { report } from "./events";
@@ -6,13 +6,15 @@ import { report } from "./events";
 const TOUCHING = 1e-6;
 const ROUNDS = 6;
 
-/** The shapes that block right now, all areas with a shape, and all characters. */
+/** The shapes that block right now, all areas, and everything that an area can notice: characters and areas, in order of their numbers. */
 let walls = new StaticArray<i32>(0);
 let wallCount = 0;
 let areas = new StaticArray<i32>(0);
 let areaCount = 0;
-let characters = new StaticArray<i32>(0);
-let characterCount = 0;
+let others = new StaticArray<i32>(0);
+let otherCount = 0;
+/** For each of these: the character that it is or that it belongs to, or -1. */
+let owners = new StaticArray<i32>(0);
 let outdated = true;
 
 export function forgetLists(): void { outdated = true; }
@@ -21,14 +23,17 @@ export function list(): void {
   if (walls.length < capacity()) {
     walls = new StaticArray<i32>(capacity());
     areas = new StaticArray<i32>(capacity());
-    characters = new StaticArray<i32>(capacity());
+    others = new StaticArray<i32>(capacity());
+    owners = new StaticArray<i32>(capacity());
   }
-  wallCount = areaCount = characterCount = 0;
+  wallCount = areaCount = otherCount = 0;
   for (let node = 0; node < used; node++) {
     const kind = int(node, Int.kind);
     if (kind == Kind.Area) unchecked(areas[areaCount++] = node);
-    else if (kind == Kind.Character) unchecked(characters[characterCount++] = node);
-    else if (kind == Kind.Shape) {
+    if (kind == Kind.Area || kind == Kind.Character) {
+      unchecked(owners[node] = ownerOf(node));
+      unchecked(others[otherCount++] = node);
+    } else if (kind == Kind.Shape) {
       const parent = int(node, Int.parent);
       if (parent >= 0 && int(parent, Int.kind) == Kind.Solid && has(parent, Flag.active)) unchecked(walls[wallCount++] = node);
     }
@@ -36,10 +41,15 @@ export function list(): void {
   outdated = false;
 }
 
+function ownerOf(node: i32): i32 {
+  while (node >= 0 && int(node, Int.kind) != Kind.Character) node = int(node, Int.parent);
+  return node;
+}
+
 /** The round shape of a character, or -1. */
 function feetOf(character: i32): i32 {
   for (let child = int(character, Int.first); child >= 0; child = int(child, Int.after)) {
-    if (int(child, Int.kind) == Kind.Shape && num(child, Num.radius) > 0) return child;
+    if (int(child, Int.kind) == Kind.Shape && int(child, Int.count) == 0 && num(child, Num.radius) > 0) return child;
   }
   return -1;
 }
@@ -90,7 +100,7 @@ function pushOut(radius: f64, mask: i32): bool {
         const next = corner + 1 < end ? corner + 1 : start;
         nearestOnLine(atX, atY, x + unchecked(points[corner * 2]) * scale, y + unchecked(points[corner * 2 + 1]) * scale,
           x + unchecked(points[next * 2]) * scale, y + unchecked(points[next * 2 + 1]) * scale);
-        const moved = push(nearX, nearY, radius);
+        const moved = push(nearX, nearY, radius + num(wall, Num.radius) * scale);
         if (moved < 0) return false;
         if (moved > 0) clear = false;
       }
@@ -148,7 +158,8 @@ function touches(shape: i32, x: f64, y: f64, radius: f64): bool {
   if (y + radius <= num(shape, Num.top) || y - radius >= num(shape, Num.bottom)) return false;
   const sx = num(shape, Num.worldX), sy = num(shape, Num.worldY), scale = num(shape, Num.worldScale);
   const count = int(shape, Int.count);
-  if (count == 0) return closer(x - sx, y - sy, radius + num(shape, Num.radius) * scale);
+  radius += num(shape, Num.radius) * scale;
+  if (count == 0) return closer(x - sx, y - sy, radius);
   const start = int(shape, Int.points);
   let last = start + count - 1, inside = false;
   for (let corner = start; corner < start + count; corner++) {
@@ -169,7 +180,142 @@ function closer(dx: f64, dy: f64, distance: f64): bool {
   return distance > 0 && dx * dx + dy * dy < distance * distance;
 }
 
-/** Who was in which area after the last update: an area and a character by turns, in order of their numbers. */
+// Two outlines. The corners of the shapes that are compared, in the world.
+let cornersA = new Array<f64>();
+let cornersB = new Array<f64>();
+let cuts = new Array<f64>();
+
+function readCorners(shape: i32, to: Array<f64>): void {
+  const x = num(shape, Num.worldX), y = num(shape, Num.worldY), scale = num(shape, Num.worldScale), start = int(shape, Int.points);
+  to.length = 0;
+  for (let i = start; i < start + int(shape, Int.count); i++) {
+    to.push(x + points[i * 2] * scale);
+    to.push(y + points[i * 2 + 1] * scale);
+  }
+}
+
+/** Whether a point is in an outline, and not on its edge. */
+function isWithin(x: f64, y: f64, corners: Array<f64>): bool {
+  let inside = false;
+  for (let i = 0, last = corners.length - 2; i < corners.length; last = i, i += 2) {
+    const ax = corners[last], ay = corners[last + 1], bx = corners[i], by = corners[i + 1];
+    nearestOnLine(x, y, ax, ay, bx, by);
+    if ((x - nearX) * (x - nearX) + (y - nearY) * (y - nearY) <= TOUCHING * TOUCHING) return false;
+    if ((ay > y) != (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) inside = !inside;
+  }
+  return inside;
+}
+
+/** Whether a part of the edge of one outline is inside the other. Each line is cut where it meets the other's edge, so that a part is completely inside or outside. */
+function reachesInto(from: Array<f64>, into: Array<f64>): bool {
+  for (let i = 0, last = from.length - 2; i < from.length; last = i, i += 2) {
+    const ax = from[last], ay = from[last + 1], dx = from[i] - ax, dy = from[i + 1] - ay, length = dx * dx + dy * dy;
+    if (length == 0) continue;
+    cuts.length = 0;
+    cuts.push(0);
+    cuts.push(1);
+    for (let j = 0, before = into.length - 2; j < into.length; before = j, j += 2) {
+      const cx = into[before], cy = into[before + 1], ex = into[j] - cx, ey = into[j + 1] - cy, cross = dx * ey - dy * ex;
+      // Lines in the same direction meet at their ends, if at all.
+      const at = cross == 0 ? ((cx - ax) * dx + (cy - ay) * dy) / length : ((cx - ax) * ey - (cy - ay) * ex) / cross;
+      if (at > 0 && at < 1) cuts.push(at);
+    }
+    cuts.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (let j = 1; j < cuts.length; j++) {
+      const middle = (cuts[j - 1] + cuts[j]) / 2;
+      if (isWithin(ax + dx * middle, ay + dy * middle, into)) return true;
+    }
+  }
+  return false;
+}
+
+/** Finds some point inside an outline: halfway between the first two edges, just below its highest corner. False for one without an inside. */
+let someX: f64 = 0;
+let someY: f64 = 0;
+function findInside(corners: Array<f64>): bool {
+  let top = Infinity, second = Infinity;
+  for (let i = 1; i < corners.length; i += 2) top = min(top, corners[i]);
+  for (let i = 1; i < corners.length; i += 2) if (corners[i] > top + TOUCHING) second = min(second, corners[i]);
+  if (second == Infinity) return false;
+  someY = (top + second) / 2;
+  cuts.length = 0;
+  for (let i = 0, last = corners.length - 2; i < corners.length; last = i, i += 2) {
+    const ay = corners[last + 1], by = corners[i + 1];
+    if ((ay > someY) != (by > someY)) cuts.push(corners[last] + ((someY - ay) / (by - ay)) * (corners[i] - corners[last]));
+  }
+  cuts.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (cuts.length < 2) return false;
+  someX = (cuts[0] + cuts[1]) / 2;
+  return true;
+}
+
+/** Whether the edges of two outlines come closer to each other than a distance. */
+function areNear(distance: f64): bool {
+  for (let turn = 0; turn < 2; turn++) {
+    const from = turn == 0 ? cornersA : cornersB, to = turn == 0 ? cornersB : cornersA;
+    for (let i = 0; i < from.length; i += 2) {
+      for (let j = 0, last = to.length - 2; j < to.length; last = j, j += 2) {
+        nearestOnLine(from[i], from[i + 1], to[last], to[last + 1], to[j], to[j + 1]);
+        if (closer(from[i] - nearX, from[i + 1] - nearY, distance)) return true;
+      }
+    }
+  }
+  // Two lines are nearest at one of their ends, unless they cross.
+  for (let i = 0, a = cornersA.length - 2; i < cornersA.length; a = i, i += 2) {
+    for (let j = 0, b = cornersB.length - 2; j < cornersB.length; b = j, j += 2) {
+      if (sideOf(cornersB, b, j, cornersA[a], cornersA[a + 1]) * sideOf(cornersB, b, j, cornersA[i], cornersA[i + 1]) < 0
+        && sideOf(cornersA, a, i, cornersB[b], cornersB[b + 1]) * sideOf(cornersA, a, i, cornersB[j], cornersB[j + 1]) < 0) return true;
+    }
+  }
+  return false;
+}
+
+function sideOf(line: Array<f64>, from: i32, to: i32, x: f64, y: f64): f64 {
+  return (line[to] - line[from]) * (y - line[from + 1]) - (line[to + 1] - line[from + 1]) * (x - line[from]);
+}
+
+/** Whether two shapes of any form overlap. */
+function overlap(a: i32, b: i32): bool {
+  if (num(a, Num.right) <= num(b, Num.left) || num(b, Num.right) <= num(a, Num.left)) return false;
+  if (num(a, Num.bottom) <= num(b, Num.top) || num(b, Num.bottom) <= num(a, Num.top)) return false;
+  if (int(a, Int.count) == 0) return touches(b, num(a, Num.worldX), num(a, Num.worldY), num(a, Num.radius) * num(a, Num.worldScale));
+  if (int(b, Int.count) == 0) return touches(a, num(b, Num.worldX), num(b, Num.worldY), num(b, Num.radius) * num(b, Num.worldScale));
+  readCorners(a, cornersA);
+  readCorners(b, cornersB);
+  const around = num(a, Num.radius) * num(a, Num.worldScale) + num(b, Num.radius) * num(b, Num.worldScale);
+  if (around > 0 && areNear(around)) return true;
+  if (reachesInto(cornersA, cornersB) || reachesInto(cornersB, cornersA)) return true;
+  // Two outlines with exactly the same edge.
+  return (findInside(cornersA) && isWithin(someX, someY, cornersB)) || (findInside(cornersB) && isWithin(someX, someY, cornersA));
+}
+
+/** Whether an area notices a character or another area. */
+function notices(area: i32, other: i32): bool {
+  const isCharacter = int(other, Int.kind) == Kind.Character;
+  const feet = isCharacter ? feetOf(other) : -1, place = feet < 0 ? other : feet;
+  const radius: f64 = feet < 0 ? 0 : num(feet, Num.radius) * num(feet, Num.worldScale);
+  for (let shape = int(area, Int.first); shape >= 0; shape = int(shape, Int.after)) {
+    if (int(shape, Int.kind) != Kind.Shape) continue;
+    if (isCharacter) {
+      if (touches(shape, num(place, Num.worldX), num(place, Num.worldY), radius)) return true;
+      continue;
+    }
+    for (let its = int(other, Int.first); its >= 0; its = int(its, Int.after)) {
+      if (int(its, Int.kind) == Kind.Shape && overlap(shape, its)) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether a place is in an area, where that was after the last update. */
+export function contains(area: i32, x: f64, y: f64): bool {
+  for (let shape = int(area, Int.first); shape >= 0; shape = int(shape, Int.after)) {
+    if (int(shape, Int.kind) == Kind.Shape && touches(shape, x, y, 0)) return true;
+  }
+  return false;
+}
+
+/** Who was in which area after the last update: an area and who it noticed by turns, in order of their numbers. */
 let before = new Array<i32>();
 let now = new Array<i32>();
 
@@ -177,19 +323,16 @@ export function notice(): void {
   now.length = 0;
   for (let i = 0; i < areaCount; i++) {
     const area = areas[i];
-    if (!has(area, Flag.active)) continue;
-    for (let j = 0; j < characterCount; j++) {
-      const character = characters[j];
-      if ((int(area, Int.mask) & int(character, Int.layer)) == 0) continue;
-      const feet = feetOf(character);
-      const place = feet < 0 ? character : feet;
-      const radius: f64 = feet < 0 ? 0 : num(feet, Num.radius) * num(feet, Num.worldScale);
-      for (let shape = int(area, Int.first); shape >= 0; shape = int(shape, Int.after)) {
-        if (int(shape, Int.kind) != Kind.Shape || !touches(shape, num(place, Num.worldX), num(place, Num.worldY), radius)) continue;
-        now.push(area);
-        now.push(character);
-        break;
-      }
+    const mask = int(area, Int.mask), owner = unchecked(owners[area]);
+    if (!has(area, Flag.active) || mask == 0) continue;
+    for (let j = 0; j < otherCount; j++) {
+      const other = unchecked(others[j]);
+      if ((mask & int(other, Int.layer)) == 0 || other == area) continue;
+      // Nobody notices themselves: an area that someone carries along doesn't see that character or their other areas.
+      if (owner >= 0 && owner == unchecked(owners[other])) continue;
+      if (!notices(area, other)) continue;
+      now.push(area);
+      now.push(other);
     }
   }
   // Both lists are in the same order, so one walk along them finds the differences.

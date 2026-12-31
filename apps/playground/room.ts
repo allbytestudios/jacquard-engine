@@ -1,15 +1,16 @@
 import type { AssetManifest } from "@jacquard-engine/assets";
+import { Door } from "@jacquard-engine/editor/src/starter/door";
 import { showGame, Walk, type GameView, type ProjectFile } from "@jacquard-engine/world";
 import chest from "./room/chest.json";
 import { Chest } from "./room/chest";
 import door from "./room/door.json";
-import { Door } from "./room/door";
 import player from "./room/player.json";
 import files from "./room/project.json";
 import room from "./room/room.json";
 import table from "./room/table.json";
+import yard from "./room/yard.json";
 
-// A small room for trying out walking, walls and depth. Open it at `#room`. The files in `room/` describe it; only its pictures are drawn in code.
+// A small room for trying out walking, walls and depth, and a large yard behind its door. Open it at `#room`. The files in `room/` describe it; only its pictures are drawn in code.
 
 const FRAMES = 6;
 const svg = (width: number, height: number, shapes: string) =>
@@ -42,8 +43,11 @@ const images: AssetManifest["images"] = {
   chestOpen: svg(50, 36, `<rect y="10" width="50" height="26" rx="3" fill="#7a4a22"/><rect y="4" width="50" height="10" rx="3" fill="#2a180b"/><rect width="50" height="6" rx="3" fill="#96602f"/>`),
   person: svg(FRAMES * 40, 6 * 56, person.join("")),
   door: svg(44, 56, `<rect width="44" height="56" fill="#1a2438"/><path d="M0 0l12 5v51H0z" fill="#8a5a34"/>`),
+  grass: svg(1200, 900, `<defs><pattern id="tufts" width="80" height="60" patternUnits="userSpaceOnUse"><path d="M10 20l3-7 3 7M50 46l3-7 3 7" stroke="#4f7a45" fill="none" stroke-width="2"/></pattern></defs>
+    <rect width="1200" height="900" fill="#5f8f52"/><rect width="1200" height="900" fill="url(#tufts)"/><path d="M570 300h60v300h570v60H570z" fill="#c2a878"/>`),
+  house: svg(300, 200, `<rect y="70" width="300" height="130" fill="#d8c7a3"/><path d="M-10 80L40 0h220l50 80z" fill="#9c4a38"/><rect x="40" y="105" width="50" height="45" fill="#7fb0d6"/><rect x="210" y="105" width="50" height="45" fill="#7fb0d6"/>`),
 };
-const project = { ...files, scenes: { room, player, table, chest, door } } as unknown as ProjectFile;
+const project = { ...files, scenes: { room, yard, player, table, chest, door } } as unknown as ProjectFile;
 
 export async function mountRoom(host: HTMLElement): Promise<GameView> {
   const view = await showGame(host, {
@@ -53,6 +57,6 @@ export async function mountRoom(host: HTMLElement): Promise<GameView> {
   // For the browser checks.
   const reports: string[] = [];
   view.world.root.find("things/chest").script(Chest).on("opened", () => reports.push("chest opened"));
-  view.world.root.find("things/door").script(Door).on("through", (to) => reports.push(`through to ${to}`));
+  view.world.on("room", (name) => reports.push(`in the ${name}`));
   return Object.assign(window, { room: { ...view, reports } }).room;
 }

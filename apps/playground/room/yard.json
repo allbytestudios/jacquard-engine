@@ -1,0 +1,19 @@
+{
+  "children": [
+    { "kind": "Camera", "zoom": 2, "follow": true, "smooth": 5, "limits": [-600, -450, 600, 450] },
+    { "kind": "Sprite", "name": "grass", "sheet": "grass" },
+    { "kind": "Solid", "name": "walls", "children": [
+      { "kind": "Shape", "outline": [[-600, -430], [600, -430], [600, 450], [-600, 450]] },
+      { "kind": "Shape", "outline": [[-150, -250], [150, -250], [150, -150], [-150, -150]] }
+    ] },
+    {
+      "name": "things", "sorted": true,
+      "children": [
+        { "kind": "Sprite", "name": "house", "sheet": "house", "y": -150.5 },
+        { "scene": "door", "y": -150, "scripts": { "Door": { "to": "room", "at": "things/door" } } },
+        { "scene": "table", "x": 160, "y": 0 },
+        { "scene": "chest", "x": 420, "y": 250 }
+      ]
+    }
+  ]
+}

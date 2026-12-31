@@ -1622,6 +1622,66 @@ async function buildsARoom() {
   await page.keyboard.press("Escape");
   await notice.waitFor({ state: "detached" });
 
+  // A door, and a second room behind it that is larger than the screen.
+  const [gate, meadow] = await page.evaluate(() => [[24, 32, "#50351f"], [1000, 700, "#5f8f52"]].map(([width, height, color]) => {
+    const canvas = Object.assign(document.createElement("canvas"), { width, height }), context = canvas.getContext("2d");
+    context.fillStyle = color;
+    context.fillRect(0, 0, width, height);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }));
+  await page.getByLabel("Pictures to import").setInputFiles([["gate", gate], ["meadow", meadow]].map(([name, data]) => ({ name: `${name}.png`, mimeType: "image/png", buffer: Buffer.from(data, "base64") })));
+  await page.getByText("2 pictures were added.").waitFor();
+  await list("Sheets", "gate").click();
+  await press("New door");
+  await page.locator(".jq-editor-side .jq-link").getByText("Area entry").click();
+  await press("Delete shape");
+  await page.getByText("A door needs its area").waitFor();
+  await list("Sheets", "meadow").click();
+  await press("Room with this floor");
+  const other = async () => (await saved()).scenes["room-2"].children;
+  assert.deepEqual((await other())[0], { kind: "Camera", name: "camera", zoom: 1, follow: true, smooth: 5, limits: [-500, -350, 500, 350] });
+  const choose = async (label, option) => {
+    await page.getByRole("combobox", { name: label, exact: true }).click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  await choose("Place an object", "gate");
+  await page.getByText("Someone who comes out of this door").waitFor();
+  // In the first room it is in the wall at the back, above the hero. Both doors are linked by choosing the room once.
+  await list("Rooms", "room").click();
+  await choose("Place an object", "gate");
+  await field("Across").fill("-70");
+  await field("Down").fill("-45");
+  await choose("Leads to", "room-2");
+  assert.deepEqual((await part("things")).children.at(-1), { scene: "gate", name: "gate", x: -70, y: -45, scripts: { Door: { to: "room-2", at: "things/gate" } } });
+  assert.deepEqual((await other()).at(-1).children, [{ scene: "gate", name: "gate", x: 0, y: 0, scripts: { Door: { to: "room", at: "things/gate" } } }]);
+  // Other names, and it still leads there.
+  await page.locator(".jq-shape-fields").getByLabel("Name", { exact: true }).fill("front");
+  await page.keyboard.press("Enter");
+  await list("Rooms", "room-2").click();
+  await page.locator(".jq-editor-side").getByLabel("Name", { exact: true }).first().fill("garden");
+  await page.keyboard.press("Enter");
+  await list("Rooms", "garden").waitFor();
+  assert.deepEqual((await saved()).scenes.garden.children.at(-1).children[0].scripts.Door, { to: "room", at: "things/front" });
+  await press("Delete room");
+  await page.getByText("A door in room leads to garden.").waitFor();
+  await list("Rooms", "room").click();
+  await page.locator(".jq-editor-side .jq-list").getByRole("button", { name: "front", exact: true }).click();
+  await shot("editor-door");
+  await press("Play");
+  await settled(game);
+  await page.getByText("Show the shapes", { exact: true }).last().click();
+  await hold("ArrowUp", 900);
+  await page.waitForTimeout(400);
+  await hold("ArrowRight", 1500);
+  await shot("editor-garden");
+  await page.locator("wa-dialog").getByRole("heading", { name: "garden" }).waitFor();
+  // The garden has no goal to walk to, and he is far from where the first room would have stopped him.
+  assert.equal(await notice.textContent(), "");
+  await hold("ArrowLeft", 1500);
+  await hold("ArrowUp", 900);
+  await page.keyboard.press("Escape");
+  await notice.waitFor({ state: "detached" });
+
   // The table can't be deleted while it is in the room, and everything is there after opening the page again.
   await list("Objects", "table").click();
   await press("Delete object");
@@ -1663,11 +1723,10 @@ async function walksInARoom() {
   assert.ok(Math.abs(table.x - -19) < 0.1, `stops at the table, not at ${table.x}`);
   assert.equal(table.moving, false);
   // Diagonally into the wall: he slides along it.
-  const slide = await hold(["KeyW", "KeyA"], 1500);
-  assert.ok(Math.abs(slide.y - -76) < 0.1 && slide.x < -100, `slides along the wall: ${slide.x}, ${slide.y}`);
-  assert.equal(slide.facing, "upLeft");
-  // He walked into the door on the way, which reports it once. The chest opens once, and only when he faces it.
-  assert.deepEqual(await page.evaluate(() => window.room.reports.splice(0)), ["through to outside"]);
+  const slide = await hold(["KeyS", "KeyA"], 1500);
+  assert.ok(Math.abs(slide.y - 121) < 0.1 && slide.x < -100, `slides along the wall: ${slide.x}, ${slide.y}`);
+  assert.equal(slide.facing, "downLeft");
+  // The chest opens once, and only when he faces it.
   await page.evaluate(() => {
     const player = window.room.world.root.find("things/player");
     Object.assign(player, { x: 120, y: -40 });
@@ -1678,8 +1737,36 @@ async function walksInARoom() {
   await hold(["KeyW"], 100);
   await page.keyboard.press("KeyE");
   await page.keyboard.press("KeyE");
-  assert.deepEqual(await page.evaluate(() => window.room.reports), ["chest opened"]);
+  assert.deepEqual(await page.evaluate(() => window.room.reports.splice(0)), ["chest opened"]);
   await shot("room-chest");
+
+  // Through the door into the yard, where the camera follows him. He still holds the key, and doesn't walk back at once.
+  await page.evaluate(() => Object.assign(window.room.world.root.find("things/player"), { x: -110, y: -50 }));
+  const place = () => page.evaluate(() => {
+    const { room, fade, camera, player } = window.room.world;
+    return { room, fade, camera: camera.center, player: player.worldPosition };
+  });
+  await hold(["KeyW"], 1500);
+  const outside = await place();
+  assert.deepEqual([outside.room, outside.fade], ["yard", 0]);
+  assert.ok(Math.abs(outside.player.x) < 1 && outside.player.y < -135, `stands at the house: ${outside.player.x}, ${outside.player.y}`);
+  await shot("yard");
+  await hold(["KeyS", "KeyD"], 1500);
+  await page.waitForTimeout(1500);
+  const further = await place();
+  assert.ok(further.player.x > 80, `walked away from the house: ${further.player.x}`);
+  assert.ok(Math.hypot(further.camera.x - further.player.x, further.camera.y - further.player.y) < 1, "the camera caught up with him");
+  await page.evaluate(() => Object.assign(window.room.world.player, { x: 590, y: 440 }));
+  await page.waitForTimeout(2000);
+  const corner = await place();
+  assert.ok(Math.hypot(corner.camera.x - 400, corner.camera.y - 300) < 1, `stops at the corner: ${corner.camera.x}, ${corner.camera.y}`);
+  await shot("yard-corner");
+  // Back home. The chest there is still open, and the one in the yard was never opened.
+  await page.evaluate(() => Object.assign(window.room.world.player, { x: 0, y: -100 }));
+  await hold(["KeyW"], 1200);
+  assert.equal((await place()).room, "room");
+  assert.deepEqual(await page.evaluate(() => ({ reports: window.room.reports, open: window.room.world.root.find("things/chest").scripts[0].open, memory: [...window.room.world.memory.keys()] })),
+    { reports: ["in the yard", "in the room"], open: true, memory: ["room/things/chest"] });
   assert.deepEqual(errors, []);
   await page.close();
 }
