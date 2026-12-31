@@ -1,21 +1,18 @@
-// What differs between the games of the milestones: the functions a game gives the learner's program, once with everything
-// picked beforehand (for the steps) and once for playing, and what is on the table.
-import type { Picks } from "@jacquard-engine/lessons";
+// What differs between the games of the milestones: what is on the table, what a program starts with in each turn, and what the game does with the result.
+// The released Rock, paper, scissors works in an older way, and goes when the new one is released: there, the program is the whole game and calls the game's functions.
+import type { Picks, Plain } from "@jacquard-engine/lessons";
 import { Hand, HandFist, Scissors } from "lucide";
 import { element, icon } from "../ui";
-
-/** Asking for more than was picked beforehand is an error: that is how a loop that goes on too long is noticed. */
-const TOO_MANY = "but the game should be over by now.";
 
 /**
  * The game's own functions as a program that goes above the learner's, with fixed picks. So a check never depends on chance.
  */
-export const fixedGame = (picks: Picks): string => ("rounds" in picks ? `const { playerChooses, computerChooses, showRound } = (() => {
+export const fixedGame = (picks: Picks): string => `const { playerChooses, computerChooses, showRound } = (() => {
   const rounds = ${JSON.stringify(picks.rounds)};
   const turns = [0, 0];
   const last = ["", ""];
   const choose = (who) => {
-    if (turns[who] === rounds.length) throw new Error("Your program asked for another choice, ${TOO_MANY}");
+    if (turns[who] === rounds.length) throw new Error("Your program asked for another choice, but the game should be over by now.");
     return (last[who] = rounds[turns[who]++][who]);
   };
   return {
@@ -23,32 +20,18 @@ export const fixedGame = (picks: Picks): string => ("rounds" in picks ? `const {
     computerChooses: () => choose(1),
     showRound: (result, player, computer) => console.log(last[0] + " against " + last[1] + ": " + (result === "" ? "(no result yet)" : result) + ", " + player + " to " + computer),
   };
-})();` : `const { pickWord, playerGuesses, showGame } = (() => {
-  const guesses = ${JSON.stringify(picks.guesses)};
-  let turn = 0;
-  let picked = false;
-  return {
-    pickWord: () => {
-      if (picked) throw new Error("Your program picked a second word. Pick the word only once, before the loop.");
-      picked = true;
-      return ${JSON.stringify(picks.word)};
-    },
-    playerGuesses: () => {
-      if (turn === guesses.length) throw new Error("Your program asked for another guess, ${TOO_MANY}");
-      return guesses[turn++];
-    },
-    showGame: (shown, wrong, result) => console.log((shown === "" ? "(no word yet)" : shown) + ", " + wrong + " wrong, " + (result === null ? "still going" : result)),
-  };
-})();`);
+})();`;
+
+/** What goes above the learner's program in a check: nothing, except in the released Rock, paper, scissors. */
+export const gameAbove = ({ rounds }: Partial<Picks>): string[] => (rounds ? [fixedGame({ rounds })] : []);
+
+/** What the variables of a program held at its end. They could be anything. */
+export type Held = Record<string, unknown>;
 
 /** What is on the table, and how it follows the learner's program. */
 export interface Board {
-  /** The function that waits for the player. */
-  asks: string;
   /** Said at the first turn. */
   prompt: string;
-  /** The game's functions for playing. `__send` tells the board something, and `__ask()` waits for the player. */
-  functions: string;
   /** Above what is said, and below it. */
   top: HTMLElement[];
   bottom: HTMLElement;
@@ -56,10 +39,22 @@ export interface Board {
   reset(): void;
   /** Whether the player can choose now. */
   allow(can: boolean): void;
-  /** Something the functions sent, which could be anything. Gives back what to say, if that changes. */
-  show(data: Record<string, unknown>): string | undefined;
-  /** Said when the program has ended. */
+  /** What the program starts with in a turn, after the player picked something. */
+  given(value: string): Record<string, Plain>;
+  /** Shows what the program made of the turn. Gives back what to say. */
+  after(held: Held): string;
+  isOver(): boolean;
+  /** Said when the game is over. */
   over(): string;
+  /** For a program that is the whole game. */
+  whole?: {
+    /** The function that waits for the player. */
+    asks: string;
+    /** The game's functions for playing. `__send` tells the board something, and `__ask()` waits for the player. */
+    functions: string;
+    /** Something the functions sent, which could be anything. Gives back what to say, if that changes. */
+    show(data: Record<string, unknown>): string | undefined;
+  };
 }
 
 /** `choose` passes on what the player picked. */
@@ -77,52 +72,75 @@ const CHOICES = { rock: HandFist, paper: Hand, scissors: Scissors };
 type Choice = keyof typeof CHOICES;
 const isChoice = (value: unknown): value is Choice => typeof value === "string" && Object.hasOwn(CHOICES, value);
 
+const text = (value: unknown, most: number) => (typeof value === "string" ? value.slice(0, most) : "");
+const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+const oneOf = <Item>(items: readonly Item[]): Item => items[Math.floor(Math.random() * items.length)]!;
+
 const hands: MakeBoard = (choose) => {
   let mine: Choice | undefined;
   let its: Choice | undefined;
   let points: [number, number] = [0, 0];
+  let stars: [string, string] = ["", ""];
+  const names = Object.keys(CHOICES) as Choice[];
   const score = element("p", "jq-table-score");
   const both = element("div", "jq-table-hands");
-  const buttons = (Object.keys(CHOICES) as Choice[]).map((choice) => choiceButton("jq-table-choice", () => {
+  const buttons = names.map((choice) => choiceButton("jq-table-choice", () => {
     mine = choice;
     choose(choice);
   }, icon(CHOICES[choice]), choice));
-  const hand = (who: string, choice?: Choice) =>
-    element("div", "", element("span", "jq-quiet", who), ...(choice ? [icon(CHOICES[choice]), choice] : [element("span", "jq-table-empty", "?")]));
+  const hand = (who: string, choice: Choice | undefined, points: string) => {
+    const row = element("span", "jq-table-stars", points);
+    row.setAttribute("aria-hidden", "true"); // the score says the same
+    return element("div", "", element("span", "jq-quiet", who), ...(choice ? [icon(CHOICES[choice]), choice] : [element("span", "jq-table-empty", "?")]), row);
+  };
   const draw = () => {
     score.textContent = `You ${points[0]} : ${points[1]} Computer`;
-    both.replaceChildren(hand("You", mine), hand("Computer", its));
+    both.replaceChildren(hand("You", mine, stars[0]), hand("Computer", its, stars[1]));
   };
   return {
-    asks: "playerChooses",
     prompt: "Make your choice.",
-    functions: `const playerChooses = __ask;
+    top: [score, both],
+    bottom: element("div", "jq-table-choices", ...buttons),
+    reset() {
+      mine = its = undefined;
+      points = [0, 0];
+      stars = ["", ""];
+      draw();
+    },
+    allow(can) {
+      for (const item of buttons) item.disabled = !can;
+    },
+    given(value) {
+      its = oneOf(names);
+      return { player: value, computer: its, playerPoints: points[0], computerPoints: points[1] };
+    },
+    after({ result, playerPoints, computerPoints, playerStars, computerStars }) {
+      points = [count(playerPoints), count(computerPoints)];
+      stars = [text(playerStars, 10), text(computerStars, 10)];
+      draw();
+      return text(result, 100);
+    },
+    isOver: () => Math.max(...points) >= 3,
+    over() {
+      const [player, computer] = points;
+      return player === computer ? "The game is over." : player > computer ? "The game is over. You win!" : "The game is over. The computer wins.";
+    },
+    whole: {
+      asks: "playerChooses",
+      functions: `const playerChooses = __ask;
 const computerChooses = () => {
   const choice = ["rock", "paper", "scissors"][Math.floor(Math.random() * 3)];
   __send({ kind: "computer", choice });
   return choice;
 };
 const showRound = (result, player, computer) => __send({ kind: "round", result: String(result), player: Number(player), computer: Number(computer) });`,
-    top: [score, both],
-    bottom: element("div", "jq-table-choices", ...buttons),
-    reset() {
-      mine = its = undefined;
-      points = [0, 0];
-      draw();
-    },
-    allow(can) {
-      for (const item of buttons) item.disabled = !can;
-    },
-    show(data) {
-      if (data.kind === "computer" && isChoice(data.choice)) its = data.choice;
-      if (data.kind !== "round" || typeof data.result !== "string") return;
-      points = [Number(data.player), Number(data.computer)];
-      draw();
-      return data.result.slice(0, 100);
-    },
-    over() {
-      const [player, computer] = points;
-      return player === computer ? "The game is over." : player > computer ? "The game is over. You win!" : "The game is over. The computer wins.";
+      show(data) {
+        if (data.kind === "computer" && isChoice(data.choice)) its = data.choice;
+        if (data.kind !== "round" || typeof data.result !== "string") return;
+        points = [Number(data.player), Number(data.computer)];
+        draw();
+        return data.result.slice(0, 100);
+      },
     },
   };
 };
@@ -140,7 +158,7 @@ const letters: MakeBoard = (choose) => {
   let result: unknown;
   const used = new Set<string>();
   const place = element("p", "jq-table-word");
-  const count = element("p", "jq-quiet");
+  const counted = element("p", "jq-quiet");
   const buttons = [..."abcdefghijklmnopqrstuvwxyz"].map((letter) => choiceButton("jq-table-letter", () => {
     used.add(letter);
     choose(letter);
@@ -149,45 +167,34 @@ const letters: MakeBoard = (choose) => {
     place.textContent = shown || "?";
     // Read aloud, a row of lines says nothing.
     place.setAttribute("aria-label", shown ? [...shown].map((sign) => (sign === "_" ? "blank" : sign)).join(", ") : "The word");
-    count.textContent = `Wrong guesses: ${wrong} of 8`;
+    counted.textContent = `Wrong guesses: ${wrong} of 8`;
     for (const item of buttons) item.toggleAttribute("data-right", used.has(item.textContent!) && shown.includes(item.textContent!));
   };
   return {
-    asks: "playerGuesses",
     prompt: "Guess a letter.",
-    functions: `const pickWord = () => {
-  const words = ${JSON.stringify(WORDS)};
-  const word = words[Math.floor(Math.random() * words.length)];
-  __send({ kind: "word", word });
-  return word;
-};
-const playerGuesses = __ask;
-const showGame = (shown, wrong, result) => __send({ kind: "game", shown: String(shown), wrong: Number(wrong), result: result === null ? null : String(result) });`,
-    top: [place, count],
+    top: [place, counted],
     bottom: element("div", "jq-table-letters", ...buttons),
     reset() {
-      word = shown = "";
+      word = oneOf(WORDS);
+      shown = "_".repeat(word.length);
       wrong = 0;
-      result = undefined;
+      result = null;
       used.clear();
       draw();
     },
     allow(can) {
       for (const item of buttons) item.disabled = !can || used.has(item.textContent!);
     },
-    show(data) {
-      if (data.kind === "word" && typeof data.word === "string") {
-        word = data.word.slice(0, 40);
-        shown = "_".repeat(word.length);
-        draw();
-      }
-      if (data.kind !== "game" || typeof data.shown !== "string") return;
-      shown = data.shown.slice(0, 40);
-      wrong = Number(data.wrong);
-      result = data.result;
+    given: (value) => ({ word, guess: value, guesses: [...used], wrong }),
+    after(held) {
+      shown = text(held.shown, 40);
+      wrong = count(held.wrong);
+      result = held.result;
       draw();
       return "Guess another letter.";
     },
+    // With all letters used, nothing is left to guess, whatever the program says.
+    isOver: () => result === "won" || result === "lost" || used.size === buttons.length,
     over: () => (result === "won" ? "The game is over. You won!" : result === "lost" ? `The game is over. You lost. The word was "${word}".` : "The game is over."),
   };
 };

@@ -380,6 +380,7 @@
 .jq-table-hands div { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 90px; }
 .jq-table-hands svg { width: 56px; height: 56px; }
 .jq-table-hands .jq-table-empty { height: 56px; color: #a3abb9; font-size: 34px; line-height: 56px; }
+.jq-table-stars { min-height: 1.4em; color: #e5c07b; font-size: 20px; letter-spacing: 0.1em; line-height: 1.4em; }
 .jq-table .jq-table-says { min-height: 1.6em; }
 .jq-table-choices { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
 .jq-table-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 92px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: #282c34; color: inherit; font: inherit; cursor: pointer; }

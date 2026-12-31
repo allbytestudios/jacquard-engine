@@ -3,7 +3,7 @@ import { element } from "../ui";
 import { mountCodeBox, type CodeBox, type ProgramAbove } from "./code-box";
 import { changeId, explainIds, type LessonProgress } from "./progress";
 import { explainError, explainTypeError } from "./errors";
-import { fixedGame } from "./tables";
+import { gameAbove } from "./tables";
 import type { TypeProblem } from "../types/check";
 import { rich } from "./rich";
 import type { ProgramResult } from "./program";
@@ -67,7 +67,7 @@ export function addBlocks(host: CellHost, parent: HTMLElement, blocks: Block[], 
     texts = [];
   };
   const ids = explainIds(host.lesson);
-  const boxes: ProgramAbove[] = game ? [{ code: fixedGame(game.sample) }] : [];
+  const boxes: ProgramAbove[] = gameAbove(game?.sample ?? {}).map((code) => ({ code }));
   blocks.forEach((block) => {
     if (block.kind !== "code") return void texts.push(block.kind === "text" ? block.text : drawList(block.name, block.items));
     flush();
@@ -238,8 +238,7 @@ export function addTask(host: CellHost, parent: HTMLElement, task: Task, again?:
 }
 
 /**
- * One step of a game. `code` is where it starts: the learner's own program from the step before. The game's functions
- * give fixed choices here. `onPassed` gets the program that worked.
+ * One step of a game. `code` is where it starts: the learner's own program from the step before. `onPassed` gets the program that worked.
  */
 export function addStep(host: CellHost, parent: HTMLElement, game: Project, step: ProjectStep, code: string, onPassed: (code: string) => void): Cell {
   let tried = code;
@@ -247,8 +246,8 @@ export function addStep(host: CellHost, parent: HTMLElement, game: Project, step
   return addProgram(host, parent, {
     id: step.id, code, label: `Your code for ${step.title}`, hints: step.hints, solution: step.solution,
     names: game.names,
-    above: () => [{ code: fixedGame(step.checks[0]!) }],
-    check: (source, signal) => checkProgram(host.frames, step, (tried = source), signal, (check) => [fixedGame(check)]),
+    above: () => gameAbove(step.checks[0]!).map((code) => ({ code })),
+    check: (source, signal) => checkProgram(host.frames, step, (tried = source), signal, gameAbove),
     onChecked(passed) {
       host.progress.record(host.lesson, step, passed);
       if (passed) onPassed(tried);

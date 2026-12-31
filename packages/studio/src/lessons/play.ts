@@ -1,13 +1,16 @@
 // Playing a milestone's game with the learner's own program. What differs from game to game is in tables.ts.
+import type { Project } from "@jacquard-engine/lessons";
 import { parse } from "acorn";
 import { Play } from "lucide";
 import { transform } from "sucrase";
 import { compile } from "../compile";
 import { button, element } from "../ui";
 import { explainError } from "./errors";
+import { missingVariable } from "./judge";
 import type { Problem } from "./program";
 import { rich } from "./rich";
-import { boards } from "./tables";
+import { runProgram } from "./run";
+import { boards, type Board } from "./tables";
 
 /** How long the program may take between two turns, before it is taken to be stuck in a loop. */
 const LIMIT_MS = 3000;
@@ -63,10 +66,10 @@ export interface Table {
 }
 
 /** The game itself, played with the learner's program: what is on the table, what it says, and Play. */
-export function mountTable(frames: HTMLElement, game: string, code: () => string): Table {
+export function mountTable(frames: HTMLElement, game: Project, code: () => string): Table {
   let stop = () => {};
   let choose = (_: string) => {};
-  const board = boards[game]!((value) => choose(value));
+  const board = boards[game.id]!((value) => choose(value));
   const says = element("p", "jq-table-says");
   says.setAttribute("role", "status");
   const start = button({ icon: Play, label: "Play", hint: "Play with your own program", variant: "brand", onClick: begin });
@@ -75,12 +78,51 @@ export function mountTable(frames: HTMLElement, game: string, code: () => string
   function begin(): void {
     stop();
     board.reset();
-    const program = waiting(code(), board.asks);
-    const fail = ({ message, line }: Problem) => {
-      stop();
-      says.replaceChildren(...rich(`Your program stopped${line ? ` at line ${line}` : ""}: ${explainError(message) ?? message}`));
-      start.lastChild!.textContent = "Play again";
+    says.textContent = "";
+    start.lastChild!.textContent = "Start again";
+    if (game.sample) playWhole(board.whole!);
+    else playTurns();
+  }
+
+  function fail({ message, line }: Problem): void {
+    stop();
+    says.replaceChildren(...rich(`Your program stopped${line ? ` at line ${line}` : ""}: ${explainError(message) ?? message}`));
+    start.lastChild!.textContent = "Play again";
+  }
+
+  function end(): void {
+    stop();
+    says.textContent = board.over();
+    start.lastChild!.textContent = "Play again";
+  }
+
+  /** The program is one turn. It runs again for each one, with the values of that turn. */
+  function playTurns(): void {
+    const stopped = new AbortController();
+    const source = code();
+    stop = () => {
+      stopped.abort();
+      board.allow(false);
+      stop = () => {};
     };
+    choose = async (value) => {
+      board.allow(false);
+      const { error, values } = await runProgram(frames, source, stopped.signal, [], board.given(value));
+      if (stopped.signal.aborted) return;
+      if (error) return fail(error);
+      const missing = game.steps.flatMap(({ checks }) => checks.flatMap(({ holds = {} }) => Object.keys(holds))).find((name) => !Object.hasOwn(values, name));
+      if (missing) return fail({ message: missingVariable(missing) });
+      says.textContent = board.after(Object.fromEntries(Object.entries(values).map(([name, held]) => [name, held.value])));
+      if (board.isOver()) end();
+      else board.allow(true);
+    };
+    says.textContent = board.prompt;
+    board.allow(true);
+  }
+
+  /** The program is the whole game, and waits for the player in the middle. */
+  function playWhole({ asks, functions, show }: NonNullable<Board["whole"]>): void {
+    const program = waiting(code(), asks);
     if ("error" in program) return fail(program.error);
 
     const frame = document.createElement("iframe");
@@ -98,20 +140,18 @@ export function mountTable(frames: HTMLElement, game: string, code: () => string
       if (source !== frame.contentWindow || typeof data !== "object" || data === null) return;
       if (data.kind === "ready") {
         watch();
-        frame.contentWindow!.postMessage(workerCode(board.functions, program.code), "*");
+        frame.contentWindow!.postMessage(workerCode(functions, program.code), "*");
       } else if (data.kind === "ask") {
         clearTimeout(timer);
         asking = true;
         if (!says.textContent) says.textContent = board.prompt;
         board.allow(true);
       } else if (data.kind === "end") {
-        stop();
-        says.textContent = board.over();
-        start.lastChild!.textContent = "Play again";
+        end();
       } else if (data.kind === "error") {
         fail({ message: String(data.message).slice(0, 300) });
       } else {
-        const text = board.show(data);
+        const text = show(data);
         if (text !== undefined) says.textContent = text;
       }
     };
@@ -129,13 +169,11 @@ export function mountTable(frames: HTMLElement, game: string, code: () => string
       board.allow(false);
       stop = () => {};
     };
-    says.textContent = "";
-    start.lastChild!.textContent = "Start again";
     addEventListener("message", listen);
     frames.append(frame);
   }
 
   board.reset();
-  says.textContent = "Press Play to run your own program from step 4.";
+  says.textContent = `Press Play to run your own program from step ${game.steps.length}.`;
   return { node, destroy: () => stop() };
 }

@@ -33,10 +33,12 @@ export function judgeProgram({ name, given, holds = {}, prints }: ProgramCheck, 
   return { ...outcome, passed: detail === undefined, ...(detail !== undefined && { detail }) };
 }
 
+export const missingVariable = (name: string) => `There's no variable named \`${name}\`. If you created it inside \`{ }\`, it only exists there, so create it outside.`;
+
 function findProblem(holds: object, prints: string[] | undefined, { output, values, error }: ProgramResult): string | undefined {
   if (error) return error.message;
   for (const [name, expected] of Object.entries(holds)) {
-    if (!Object.hasOwn(values, name)) return `There's no variable named \`${name}\`. If you created it inside \`{ }\`, it only exists there, so create it outside.`;
+    if (!Object.hasOwn(values, name)) return missingVariable(name);
     if (!isSame(values[name]!.value, expected)) return `\`${name}\` is ${values[name]!.text}, but it should be ${describe(expected).text}.`;
   }
   if (prints && !isSame(output, prints)) return output.length === 0 ? "It didn't print anything." : "It printed something different.";

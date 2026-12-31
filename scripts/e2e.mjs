@@ -707,22 +707,23 @@ async function buildsAGame() {
   assert.match(page.url(), /#lesson\/rock-paper-scissors$/);
   const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
   const write = async (part, edit) => {
-    const editor = part.locator(".cm-content").last();
+    await part.locator(".cm-content").last().click(); // brings all of it into view, which is what gets drawn
+    await page.waitForTimeout(200);
     const code = (await part.locator(".cm-line").allInnerTexts()).map((line) => line.replace(/\n$/, "")).join("\n");
-    await editor.click();
+    await part.locator(".cm-content").last().click();
     await page.keyboard.press("Control+A");
     await page.keyboard.insertText(edit(code));
     await page.keyboard.press("Control+Enter");
   };
-  const put = (rules) => (code) => code.replace("\nshowRound", `\n${rules}\n\nshowRound`);
+  const put = (rules) => (code) => code.replace("\nconsole.log(result)", `\n${rules}\n\nconsole.log(result)`);
 
   const explain = step("Spec");
   await explain.locator(".cm-content").click();
   await page.keyboard.press("Control+Enter");
   await explain.locator(".jq-out pre", { hasText: "rock" }).waitFor();
   assert.equal(await explain.locator(".jq-out pre").innerText(), "rock\nscissors");
-  await explain.locator(".cm-line", { hasText: "playerChooses" }).getByText("playerChooses").click({ button: "right" });
-  await page.getByText("waits until you press a button").first().waitFor();
+  await explain.locator(".cm-line", { hasText: "const player" }).getByText("player", { exact: true }).click({ button: "right" });
+  await page.getByText("the game fills in the button you pressed").first().waitFor();
   await page.keyboard.press("Escape");
 
   await step("Step 2").getByText("This step continues with your program from step 1.").waitFor();
@@ -743,7 +744,7 @@ async function buildsAGame() {
   await step("Step 4").getByText("// mine").waitFor();
   await page.getByText("Complete Rock, paper, scissors to continue.").first().waitFor();
   assert.equal(await page.locator(".jq-table").count(), 0);
-  await write(step("Step 4"), (code) => code.replace("// Each choice", "while (playerPoints < 3 && computerPoints < 3) {\n// Each choice") + "\n}");
+  await write(step("Step 4"), put('for (let i = 0; i < playerPoints; i++) {\n  playerStars = playerStars + "*";\n}\nfor (let i = 0; i < computerPoints; i++) {\n  computerStars = computerStars + "*";\n}'));
   await step("Step 4").getByText("Right.").waitFor();
 
   const table = page.locator(".jq-table");
@@ -757,12 +758,14 @@ async function buildsAGame() {
     if (rounds === 2) await shot("game-play");
   }
   assert.match(await table.locator(".jq-table-score").innerText(), /You 3 : [0-2] Computer|You [0-2] : 3 Computer/);
+  assert.deepEqual((await table.locator(".jq-table-stars").allInnerTexts()).map((stars) => stars.length).sort().at(-1), 3);
   await shot("game-over");
 
   // An endless loop doesn't hang the page.
-  await write(step("Step 4"), (code) => code.replace("while (", "while (true) {}\nwhile ("));
+  await write(step("Step 4"), (code) => code.replace("console.log(result)", "while (true) {}\nconsole.log(result)"));
   await table.locator("wa-button").click();
-  await table.getByText("It took too long").waitFor();
+  await table.getByRole("button", { name: "rock" }).click();
+  await table.getByText("took too long").waitFor();
 
   // It stays completed, and Book 2 is open.
   await page.getByText("Chapter 2: Data is now open.").waitFor();
@@ -787,24 +790,24 @@ async function buildsGuessTheWord() {
     await page.keyboard.insertText(edit(code));
     await page.keyboard.press("Control+Enter");
   };
-  const put = (rules) => (code) => code.replace("\nshowGame", `\n${rules}\n\nshowGame`);
+  const put = (rules) => (code) => code.replace("\nconsole.log(shown)", `\n${rules}\n\nconsole.log(shown)`);
 
   const explain = step("Spec");
   await explain.locator(".cm-content").click();
   await page.keyboard.press("Control+Enter");
   await explain.locator(".jq-out pre", { hasText: "tree" }).waitFor();
-  assert.equal(await explain.locator(".jq-out pre").innerText(), "tree\ne");
+  assert.equal(await explain.locator(".jq-out pre").innerText(), 'tree\ne\n["s", "e"]');
 
   // The starting program says what each part gives, and so does "What's this?".
-  await step("Step 1").getByText('// The secret word: a string in lowercase letters, like "tree".').waitFor();
-  await step("Step 1").locator(".cm-line", { hasText: "const guess =" }).getByText("playerGuesses").click({ button: "right" });
-  await page.getByText("You can't guess the same letter twice.").first().waitFor();
+  await step("Step 1").getByText("// The secret word. A string in lowercase letters.").waitFor();
+  await step("Step 1").locator(".cm-line", { hasText: "const guess =" }).getByText("guess", { exact: true }).click({ button: "right" });
+  await page.getByText("It's never one that was guessed before.").first().waitFor();
   await page.keyboard.press("Escape");
 
   // A check can start in the middle of a game, and says so.
   await write(step("Step 1"), put('for (const letter of word) {\n  shown = shown + (letter === guess ? letter : "_");\n}'));
   await step("Step 1").getByText("Not yet.").waitFor();
-  await step("Step 1").getByText('With guesses = ["t", "s"]').first().waitFor();
+  await step("Step 1").getByText('guesses = ["t", "s", "e"]').first().waitFor();
   await shot("word-not-yet");
   await write(step("Step 1"), (code) => code.replace("letter === guess", "guesses.includes(letter)"));
   await step("Step 1").getByText("Right.").waitFor();
@@ -812,8 +815,6 @@ async function buildsGuessTheWord() {
   await step("Step 2").getByText("Right.").waitFor();
   await write(step("Step 3"), put('if (shown === word) {\n  result = "won";\n} else if (wrong === 8) {\n  result = "lost";\n}'));
   await step("Step 3").getByText("Right.").waitFor();
-  await write(step("Step 4"), (code) => code.replace("// The new guess", "while (result === null) {\n// The new guess") + "\n}");
-  await step("Step 4").getByText("Right.").waitFor();
 
   // Rare letters first lose the game, common ones first mostly win it. Used letters stay off.
   const table = page.locator(".jq-table");

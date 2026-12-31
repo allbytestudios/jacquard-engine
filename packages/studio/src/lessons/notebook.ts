@@ -307,7 +307,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
       const bodies = game.steps.map(({ title }, i) => section(top, 2, title, { cleared: () => passed(i) }));
       const play = section(top, 2, "Play");
       const last = game.steps.at(-1)!;
-      const table = mountTable(frames, game.id, () => work.get(last.id)!.box!.code);
+      const table = mountTable(frames, game, () => work.get(last.id)!.box!.code);
       const work = new Map<string, Cell>();
       /** Each step starts from the learner's own program, as it was when the step before it worked. */
       const startId = (i: number) => `${game.steps[i]!.id}-start`;
@@ -315,7 +315,7 @@ export function mountNotebook(parent: HTMLElement, lessonId: string, { progress,
       const fill = (i: number) => {
         const step = game.steps[i];
         if (!step) {
-          play.replaceChildren(...(allPassed() ? [table.node, finish] : [element("p", "jq-later", "You can play your game here once all four steps work.")]));
+          play.replaceChildren(...(allPassed() ? [table.node, finish] : [element("p", "jq-later", `You can play your game here once all ${game.steps.length === 3 ? "three" : "four"} steps work.`)]));
           return;
         }
         if (i > 0 && !passed(i - 1)) return void bodies[i]!.replaceChildren(element("p", "jq-later", `This step continues with your program from step ${i}. Finish that one first.`));

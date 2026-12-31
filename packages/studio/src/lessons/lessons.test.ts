@@ -5,7 +5,7 @@ import { explainError } from "./errors";
 import { explainAll, explainAt } from "./explain";
 import { judgeChange, judgePrediction, judgeProgram, writePrediction } from "./judge";
 import { waiting } from "./play";
-import { fixedGame } from "./tables";
+import { gameAbove } from "./tables";
 import { openPreview } from "./preview";
 import { parseProgramResult, prepare, type ProgramResult } from "./program";
 import { explainIds, LessonProgress, type TopicRecord } from "./progress";
@@ -16,6 +16,7 @@ import { vary } from "./vary";
 
 /** What a visitor sees, before the drafts are added for the other tests. */
 const before = { ...lessons };
+const oldGame = projects["rock-paper-scissors"]!;
 const visitors = { course: structuredClone(course), steps: { ...stepNames }, single: prepare("const a = 6 & 3;") };
 const released = { lessons: Object.keys(lessons), projects: Object.keys(projects), ready: course.filter(({ milestone }) => milestone.ready).map(({ milestone }) => milestone.id) };
 showDrafts();
@@ -109,9 +110,9 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
   });
 });
 
-describe.each(Object.values(projects))("milestone $id", (game) => {
+describe.each([...Object.values(projects), oldGame].map((game) => ({ game, name: game === oldGame ? `${game.id}, as released` : game.id })))("milestone $name", ({ game }) => {
   const outcomes = (step: (typeof game.steps)[number], source: string) =>
-    step.checks.map((item) => judgeProgram(item, run(source, item.given ?? {}, [fixedGame(item)])));
+    step.checks.map((item) => judgeProgram(item, run(source, item.given ?? {}, gameAbove(item))));
   const works = (step: (typeof game.steps)[number], source: string) => outcomes(step, source).every(({ passed }) => passed);
 
   it("is in the course, and marked as ready there", () => {
@@ -124,13 +125,17 @@ describe.each(Object.values(projects))("milestone $id", (game) => {
       expect(works(step, start), step.title).toBe(false);
       expect(outcomes(step, step.solution).filter(({ passed }) => !passed), step.title).toEqual([]);
       for (const name of step.checks.flatMap(({ holds = {} }) => Object.keys(holds))) expect(step.text, step.id).toContain(`\`${name}\``);
-      expect(run(start, step.checks[0]!.given ?? {}, [fixedGame(step.checks[0]!)]).error, "runs without its new part").toBeUndefined();
+      expect(run(start, step.checks[0]!.given ?? {}, gameAbove(step.checks[0]!)).error, "runs without its new part").toBeUndefined();
       start = step.solution;
     }
   });
 
   it("explains itself, and every word and sign in it", () => {
-    for (const block of game.explain) if (block.kind === "code") expect(run(block.code, {}, [fixedGame(game.sample)])).toMatchObject({ output: Object.values(game.sample).flat(2) });
+    for (const block of game.explain) if (block.kind === "code") {
+      const { output, error } = run(block.code, {}, gameAbove(game.sample ?? {}));
+      expect(error).toBeUndefined();
+      expect(output.slice(0, 2)).toEqual(game.id === "guess-the-word" ? ["tree", "e"] : ["rock", "scissors"]);
+    }
     for (const { solution } of game.steps) {
       for (const { 0: word, index } of solution.matchAll(/\w+|[^\s\w]/g)) {
         const found = explainAt(solution, index, [], game.names);
@@ -142,10 +147,29 @@ describe.each(Object.values(projects))("milestone $id", (game) => {
 });
 
 describe("rock, paper, scissors", () => {
-  const [, , , last] = projects["rock-paper-scissors"]!.steps;
+  it("has other step ids than the released one, because programs from there don't work in it", () => {
+    const old = oldGame.steps.map(({ id }) => id);
+    for (const { id } of projects["rock-paper-scissors"]!.steps) expect(old).not.toContain(id);
+  });
+
+  it("can be played round by round, with the points from the round before", () => {
+    const { solution } = projects["rock-paper-scissors"]!.steps.at(-1)!;
+    let points = { playerPoints: 0, computerPoints: 0 };
+    const play = (player: string, computer: string) => {
+      const { values } = run(solution, { player, computer, ...points });
+      points = { playerPoints: values.playerPoints!.value as number, computerPoints: values.computerPoints!.value as number };
+      return [values.result!.value, values.playerStars!.value, values.computerStars!.value];
+    };
+    expect([play("rock", "scissors"), play("rock", "rock"), play("rock", "paper"), play("paper", "rock")])
+      .toEqual([["you win", "*", ""], ["draw", "*", ""], ["computer wins", "*", "*"], ["you win", "**", "*"]]);
+  });
+});
+
+describe("rock, paper, scissors, as released", () => {
+  const [, , , last] = oldGame.steps;
 
   it("notices a loop that goes on too long or stops too early", () => {
-    const wrong = (from: string, to: string) => last!.checks.map((item) => judgeProgram(item, run(last!.solution.replace(from, to), {}, [fixedGame(item)])));
+    const wrong = (from: string, to: string) => last!.checks.map((item) => judgeProgram(item, run(last!.solution.replace(from, to), {}, gameAbove(item))));
     expect(wrong("&&", "||")[0]!.detail).toContain("the game should be over by now");
     expect(wrong("playerPoints < 3", "playerPoints < 2")[0]!.passed).toBe(false);
   });
@@ -171,26 +195,47 @@ describe("rock, paper, scissors", () => {
 describe("guess the word", () => {
   const { steps } = projects["guess-the-word"]!;
   const last = steps.at(-1)!;
-  const wrong = (from: string, to: string) => last.checks.map((item) => {
-    const changed = last.solution.replace(from, to);
-    expect(changed).not.toBe(last.solution);
-    return judgeProgram(item, run(changed, item.given ?? {}, [fixedGame(item)]));
+  const passes = (source: string) => last.checks.map((item) => judgeProgram(item, run(source, item.given ?? {})).passed);
+
+  it("accepts other ways to write it, and notices a wrong limit", () => {
+    expect(passes(last.solution.replace("wrong === 8", "wrong >= 8"))).not.toContain(false);
+    expect(passes(last.solution.replace("wrong === 8", "wrong === 7"))).toContain(false);
+    expect(passes(last.solution.replace("wrong === 8", "wrong === 9"))).toContain(false);
   });
 
-  it("notices a loop that is wrong, and what doesn't belong in it", () => {
-    expect(wrong("wrong === 8", "wrong === 9")[1]!.detail).toContain("the game should be over by now");
-    expect(wrong("wrong === 8", "wrong === 7")[1]!.passed).toBe(false);
-    expect(wrong("while (result === null) {", "while (result === null) {\n  pickWord();")[0]!.detail).toContain("picked a second word");
-    expect(wrong('  let shown = "";', "").every(({ passed }) => !passed)).toBe(true);
+  it("can be played guess by guess", () => {
+    const guesses: string[] = [];
+    let wrong = 0;
+    const seen = [..."estr"].map((guess) => {
+      guesses.push(guess);
+      const { values } = run(last.solution, { word: "tree", guess, guesses, wrong });
+      wrong = values.wrong!.value as number;
+      return [values.shown!.value, wrong, values.result!.value];
+    });
+    expect(seen).toEqual([["__ee", 0, null], ["__ee", 1, null], ["t_ee", 1, null], ["tree", 1, "won"]]);
+  });
+});
+
+/** Functions are taught in chapter 3. Before that, a program calls `console.log` and what strings and arrays can do, and nothing else. */
+describe("before functions are taught", () => {
+  const code: [string, string][] = programming101.chapters.slice(0, 2).flatMap(({ milestone, ...chapter }) => [...topicsOf(chapter).map(({ id }) => id), milestone.id]).flatMap((id) => {
+    const found: [string, string][] = [];
+    const visit = (value: unknown, key = ""): void => {
+      if (typeof value === "string") { if (key === "code" || key === "solution" || key === "repaired") found.push([id, value]); }
+      else if (typeof value === "object" && value !== null) for (const [name, inner] of Object.entries(value)) visit(inner, name);
+    };
+    visit(lessons[id] ?? projects[id]);
+    return found;
   });
 
-  it("accepts other ways to write it", () => {
-    expect(wrong("while (result === null) {", "while (!result) {").every(({ passed }) => passed)).toBe(true);
-    expect(wrong("wrong === 8", "wrong >= 8").every(({ passed }) => passed)).toBe(true);
-  });
-
-  it("waits for the player", () => {
-    expect(waiting(last.solution, "playerGuesses")).toMatchObject({ code: expect.stringContaining("const guess = (await playerGuesses());") });
+  it("no program makes or calls one of its own", () => {
+    expect(code.length).toBeGreaterThan(200);
+    const keywords = ["if", "while", "for", "switch"];
+    for (const [id, source] of code) {
+      const bare = source.replace(/\/\/.*|"(?:[^"\\\n]|\\.)*"/g, '""');
+      expect(bare, id).not.toMatch(/\bfunction\b|=>/);
+      for (const [, name] of bare.matchAll(/(?<![.\w])(\w+)\s*\(/g)) expect(keywords, `${id}: ${name}()`).toContain(name);
+    }
   });
 });
 

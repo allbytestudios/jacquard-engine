@@ -18,6 +18,7 @@ import { choices } from "./texts/q3-choices";
 import { loops } from "./texts/q4-loops";
 import { guessTheWord } from "./texts/guess-the-word";
 import { rockPaperScissors } from "./texts/rock-paper-scissors";
+import { rockPaperScissorsNew } from "./texts/rock-paper-scissors-new";
 
 export { course, programming101, topicsOf, type Book, type Chapter, type Milestone, type Topic } from "./course";
 export type * from "./lesson";
@@ -54,6 +55,9 @@ export const revisions: ById<Lesson> = byId([
   { ...listsOfLists, title: "Arrays of arrays" },
 ], false);
 
+/** The same for milestones. Their steps have other ids, because a program from the old version doesn't work in the new one. */
+export const projectRevisions: ById<Project> = byId([rockPaperScissorsNew], false);
+
 /** Whether what isn't released yet is shown: `showDrafts` was called. */
 export const news = { shown: false };
 
@@ -75,7 +79,7 @@ setReady();
 export function showDrafts(): void {
   news.shown = true;
   Object.assign(lessons, drafts.lessons, revisions);
-  Object.assign(projects, drafts.projects);
+  Object.assign(projects, drafts.projects, projectRevisions);
   Object.assign(stepNames, { explain: "Spec", examples: "Test cases", use: "Development", test: "Verify" });
   course.splice(0, course.length, ...programming101.chapters);
   setReady();

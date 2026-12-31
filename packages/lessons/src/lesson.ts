@@ -131,18 +131,21 @@ export interface Lesson {
   more: { examples: PredictTask[]; practice: WriteTask[]; links: { title: string; url: string }[] };
 }
 
-/** What a game's own functions give, picked beforehand, so that nothing depends on chance: the choices in each round, or the word and the guesses. */
-export type Picks = { rounds: [player: string, computer: string][] } | { word: string; guesses: string[] };
+/** Only for the released Rock, paper, scissors, whose program calls the game's functions: what those give, picked beforehand, so that nothing depends on chance. */
+export interface Picks { rounds: [player: string, computer: string][] }
 
 /** A check on a game. */
-export type ProjectCheck = ProgramCheck & Picks;
+export type ProjectCheck = ProgramCheck & Partial<Picks>;
 
 /** One step of a game. It goes on with the learner's own program from the step before. */
 export interface ProjectStep extends Omit<WriteTask, "kind" | "code" | "checks"> {
   checks: ProjectCheck[];
 }
 
-/** A milestone: a small game, built step by step as one program, and then played. */
+/**
+ * A milestone: a small game, built step by step as one program, and then played.
+ * The program is one turn. It starts with plain values and calls nothing that wasn't taught. The game fills in the values and runs it again for each turn.
+ */
 export interface Project {
   /** The milestone's id in the course. */
   id: string;
@@ -151,9 +154,9 @@ export interface Project {
   explain: Block[];
   /** The program the first step starts from. */
   code: string;
-  /** What is picked when a program in `explain` runs. */
-  sample: Picks;
-  /** What the game itself gives the program to use. */
+  /** Only for a program that calls the game's functions: what is picked when a program in `explain` runs. */
+  sample?: Picks;
+  /** The names in the program that the game fills in or reads. */
   names: Record<string, GlossaryEntry>;
   steps: ProjectStep[];
 }

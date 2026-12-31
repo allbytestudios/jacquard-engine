@@ -108,7 +108,8 @@ A lesson with `typed: true` is checked for type errors, while typing and on ever
 - Numbers are like versions: Book 3.0, Chapter 3.2, lesson 3.2.4. They are only for showing. Ids stay the same, for addresses and progress.
 - `projects[id]` is a milestone that can be played (`milestone.ready`). It opens in the notebook as a lesson does, under its own id:
   `mountNotebook(parent, "rock-paper-scissors", ...)`. `guess-the-word` is the second one. `progress.status(id)` and `progress.percent(id)` work for it too (its steps that work).
-  The notebook completes it by itself when all its steps work.
+  The notebook completes it by itself when all its steps work. Its program is one turn that starts from plain values: the game fills them in and runs it again for each turn.
+  The released Rock, paper, scissors still calls the game's functions. Its new version is in `projectRevisions`, and shows in the preview.
 - A book opens when the milestones before it are completed: `progress.isUnlocked(bookId)`. `progress.lockedBy(bookId)` is the
   milestone to name on a locked card, which still shows its title. A milestone locks what follows even
   before its game can be played (`ready`). `progress.percentOf(topics)` is for one chapter's card. `progress.isMilestoneDone(id)` is for a milestone's own card.

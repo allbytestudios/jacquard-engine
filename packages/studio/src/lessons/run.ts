@@ -18,9 +18,9 @@ export interface TaskResult {
   written?: string;
 }
 
-/** Runs a program in a hidden sandboxed frame, which is placed in `parent` for as long as it takes. `signal` stops it. It can use variables from the programs `above`. */
-export async function runProgram(parent: HTMLElement, source: string, signal?: AbortSignal, above: string[] = []): Promise<ProgramResult> {
-  return (await runWith(parent, source, [{ given: {}, above }], signal))[0]!;
+/** Runs a program in a hidden sandboxed frame, which is placed in `parent` for as long as it takes. `signal` stops it. It can use variables from the programs `above`, and `given` replaces what its own start with. */
+export async function runProgram(parent: HTMLElement, source: string, signal?: AbortSignal, above: string[] = [], given: Record<string, Plain> = {}): Promise<ProgramResult> {
+  return (await runWith(parent, source, [{ given, above }], signal))[0]!;
 }
 
 /** Runs a program once for each set of starting values and programs above it. */
