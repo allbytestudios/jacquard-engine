@@ -112,14 +112,14 @@ export const inputsAndResults: Lesson = {
     },
     {
       kind: "write", id: "count-above", title: "One function, used twice",
-      text: "Write the inside of `countAbove`. Its input `list` is an array of numbers and `limit` is a number. Use a loop to count the numbers in the list that are greater than the limit, and give back that **number**. We call your function twice, and store what it gives back in `good` and `great`.",
+      text: "Write the inside of `countAbove`. Its input `list` is an array of numbers and `limit` is a number. Use a loop to count the numbers in the array that are greater than the limit, and give back that **number**. We call your function twice, and store what it gives back in `good` and `great`.",
       code: "const scores = [45, 80, 60, 92];\n\nfunction countAbove(list, limit) {\n  \n}\n\nconst good = countAbove(scores, 50);\nconst great = countAbove(scores, 90);\n",
       checks: [
         { name: "3 scores are above 50, and 1 is above 90", holds: { good: 3, great: 1 } },
         { name: "a score of exactly 50 or 90 doesn't count", given: { scores: [50, 90, 91] }, holds: { good: 2, great: 1 } },
-        { name: "it works for an empty list", given: { scores: [] }, holds: { good: 0, great: 0 } },
+        { name: "it works for an empty array", given: { scores: [] }, holds: { good: 0, great: 0 } },
       ],
-      hints: ["Create a variable for the count inside the function, before the loop.", "Go through the list with `for (const score of list)`, and compare each score with `limit`.", "Return the count after the loop has ended, so below its `}`."],
+      hints: ["Create a variable for the count inside the function, before the loop.", "Go through the array with `for (const score of list)`, and compare each score with `limit`.", "Return the count after the loop has ended, so below its `}`."],
       solution: "const scores = [45, 80, 60, 92];\n\nfunction countAbove(list, limit) {\n  let count = 0;\n  for (const score of list) {\n    if (score > limit) {\n      count = count + 1;\n    }\n  }\n  return count;\n}\n\nconst good = countAbove(scores, 50);\nconst great = countAbove(scores, 90);\n",
     },
   ],
@@ -156,7 +156,7 @@ export const inputsAndResults: Lesson = {
     [
       {
         kind: "choice", id: "average-design", title: "What should it do?", needs: ["F1"],
-        text: "A program needs the average of a list of scores in two places. In one it shows the average on the screen, and in the other it compares it with last week's average. What should the function `average` do with its answer?",
+        text: "A program needs the average of an array of scores in two places. In one it shows the average on the screen, and in the other it compares it with last week's average. What should the function `average` do with its answer?",
         options: [
           { text: "Print it", why: "That works for showing it, but the function gives back `undefined`, so there's nothing to compare with last week." },
           { text: "Return it", best: true, why: "Now the program can do both. One place prints the result, and the other compares it." },
@@ -176,12 +176,12 @@ export const inputsAndResults: Lesson = {
     [
       {
         kind: "write", id: "repair-sum", title: "Find the mistake", needs: ["Q4", "D2", "F1"],
-        text: "`sum` should use a loop to add up all the numbers in a list and give back the total, a **number**. The last line stores what it gives back in `total`. But the total is wrong. Run the program and fix it.",
+        text: "`sum` should use a loop to add up all the numbers in an array and give back the total, a **number**. The last line stores what it gives back in `total`. But the total is wrong. Run the program and fix it.",
         code: "const prices = [4, 10, 6];\n\nfunction sum(list) {\n  let result = 0;\n  for (const price of list) {\n    result = result + price;\n    return result;\n  }\n}\n\nconst total = sum(prices);\nconsole.log(total);\n",
         checks: [
           { name: "4, 10 and 6 add up to 20", holds: { total: 20 } },
-          { name: "it works for a longer list", given: { prices: [1, 2, 3, 4] }, holds: { total: 10 } },
-          { name: "an empty list adds up to 0", given: { prices: [] }, holds: { total: 0 } },
+          { name: "it works for a longer array", given: { prices: [1, 2, 3, 4] }, holds: { total: 10 } },
+          { name: "an empty array adds up to 0", given: { prices: [] }, holds: { total: 0 } },
         ],
         hints: ["How many rounds does the loop get to do?", "`return` ends the function right away, also in the middle of a loop. When do you want it to end?"],
         solution: "const prices = [4, 10, 6];\n\nfunction sum(list) {\n  let result = 0;\n  for (const price of list) {\n    result = result + price;\n  }\n  return result;\n}\n\nconst total = sum(prices);\nconsole.log(total);\n",

@@ -135,7 +135,7 @@ export const programming101: { title: string; about: string; chapters: Book[] } 
         ["D2", "Arrays"],
         ["D3", "Arrays of arrays"],
         ["D4", "Objects"],
-        ["D5", "null and undefined"],
+        ["D5", "null, undefined and NaN"],
       ],
     }, ["guess-the-word", "Guess the word"]),
     chapter(3, "Types and functions", {

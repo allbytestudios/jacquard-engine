@@ -73,12 +73,12 @@ export const scope: Lesson = {
   use: [
     {
       kind: "write", id: "out-of-reach", title: "Out of reach",
-      text: "`sum` should use a loop to add up a list of numbers and give back the total, a **number**. The last line stores what it gives back in `result`. But the program stops with an error, because one variable was created in the wrong place. Run it and fix it.",
+      text: "`sum` should use a loop to add up an array of numbers and give back the total, a **number**. The last line stores what it gives back in `result`. But the program stops with an error, because one variable was created in the wrong place. Run it and fix it.",
       code: "const prices = [4, 10];\n\nfunction sum(list) {\n  for (const price of list) {\n    let total = 0;\n    total = total + price;\n  }\n  return total;\n}\n\nconst result = sum(prices);\n",
       checks: [
         { name: "4 and 10 add up to 14", holds: { result: 14 } },
-        { name: "it works for a longer list", given: { prices: [1, 2, 3] }, holds: { result: 6 } },
-        { name: "an empty list adds up to 0", given: { prices: [] }, holds: { result: 0 } },
+        { name: "it works for a longer array", given: { prices: [1, 2, 3] }, holds: { result: 6 } },
+        { name: "an empty array adds up to 0", given: { prices: [] }, holds: { result: 0 } },
       ],
       hints: ["The error is about `total`. Between which curly braces does it exist?", "Create `total` inside the function, but before the loop."],
       solution: "const prices = [4, 10];\n\nfunction sum(list) {\n  let total = 0;\n  for (const price of list) {\n    total = total + price;\n  }\n  return total;\n}\n\nconst result = sum(prices);\n",
@@ -128,9 +128,9 @@ export const scope: Lesson = {
     [
       {
         kind: "choice", id: "place-for-total", title: "Where would you create it?", needs: ["F4"],
-        text: "A function uses a loop to add up a list of numbers, and then returns the total. The program calls it for several lists. Where would you create the variable `total`, which starts at 0?",
+        text: "A function uses a loop to add up an array of numbers, and then returns the total. The program calls it for several arrays. Where would you create the variable `total`, which starts at 0?",
         options: [
-          { text: "Outside the function, at the top of the program", why: "The first list works. But `total` never goes back to 0, so the second list is added to the first one." },
+          { text: "Outside the function, at the top of the program", why: "The first array works. But `total` never goes back to 0, so the second array is added to the first one." },
           { text: "Inside the function, before the loop", best: true, why: "Every call starts at 0, the loop can change it in every round, and it still exists when you return it." },
           { text: "Inside the loop", why: "Then it starts at 0 again in every round, and it doesn't exist anymore when the loop has ended." },
         ],
@@ -148,7 +148,7 @@ export const scope: Lesson = {
     [
       {
         kind: "write", id: "repair-highest", title: "Find the mistake", needs: ["Q4", "D2", "F1", "F4"],
-        text: "`highest` should use a loop to find the highest score in a list, and give back that **number**. The list is never empty. The last line stores what it gives back in `record`. But it doesn't work. Run the program and fix it.",
+        text: "`highest` should use a loop to find the highest score in an array, and give back that **number**. The array is never empty. The last line stores what it gives back in `record`. But it doesn't work. Run the program and fix it.",
         code: "const scores = [45, 92, 80];\n\nfunction highest(list) {\n  let best = list[0];\n  for (const score of list) {\n    if (score > best) {\n      let best = score;\n    }\n  }\n  return best;\n}\n\nconst record = highest(scores);\nconsole.log(record);\n",
         checks: [
           { name: "92 is the highest", holds: { record: 92 } },
@@ -181,7 +181,7 @@ export const scope: Lesson = {
           { name: "Ana is 14", given: { wanted: "Ana" }, holds: { found: 14 } },
           { name: "there is no Cleo", given: { wanted: "Cleo" }, holds: { found: null } },
         ],
-        hints: ["Go through the list, and compare the name of each person with `name`.", "As soon as you find the person, you can return their age. That ends the function, and the loop with it.", "When do you know that nobody has that name? Only after the loop."],
+        hints: ["Go through the array, and compare the name of each person with `name`.", "As soon as you find the person, you can return their age. That ends the function, and the loop with it.", "When do you know that nobody has that name? Only after the loop."],
         solution: "const people = [{ name: \"Ana\", age: 14 }, { name: \"Ben\", age: 40 }];\nconst wanted = \"Ben\";\n\nfunction ageOf(list, name) {\n  for (const person of list) {\n    if (person.name === name) {\n      return person.age;\n    }\n  }\n  return null;\n}\n\nconst found = ageOf(people, wanted);\n",
       },
       {
@@ -193,7 +193,7 @@ export const scope: Lesson = {
           { name: "water is free, so it costs 0", given: { wanted: "water" }, holds: { found: 0 } },
           { name: "there is no cheese", given: { wanted: "cheese" }, holds: { found: null } },
         ],
-        hints: ["Go through the list, and compare the name of each product with `name`.", "As soon as you find the product, you can return its price. That ends the function, and the loop with it.", "When do you know that there's no such product? Only after the loop."],
+        hints: ["Go through the array, and compare the name of each product with `name`.", "As soon as you find the product, you can return its price. That ends the function, and the loop with it.", "When do you know that there's no such product? Only after the loop."],
         solution: "const products = [{ name: \"bread\", price: 3 }, { name: \"water\", price: 0 }];\nconst wanted = \"bread\";\n\nfunction priceOf(list, name) {\n  for (const product of list) {\n    if (product.name === name) {\n      return product.price;\n    }\n  }\n  return null;\n}\n\nconst found = priceOf(products, wanted);\n",
       },
     ],

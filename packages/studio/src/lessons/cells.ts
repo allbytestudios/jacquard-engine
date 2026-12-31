@@ -246,6 +246,7 @@ export function addStep(host: CellHost, parent: HTMLElement, game: Project, step
   return addProgram(host, parent, {
     id: step.id, code, label: `Your code for ${step.title}`, hints: step.hints, solution: step.solution,
     names: game.names,
+    ...(step.types && { types: step.types }),
     above: () => gameAbove(step.checks[0]!).map((code) => ({ code })),
     check: (source, signal) => checkProgram(host.frames, step, (tried = source), signal, gameAbove),
     onChecked(passed) {

@@ -23,9 +23,9 @@ export interface ProgramResult {
 /**
  * Turns a learner's program into a script for the sandbox. `given` replaces what variables start with, so that a
  * program can be tried with other values. `above` are programs whose variables it uses: they run first, without printing.
- * Line numbers stay the same.
+ * `versions` replaces whole functions, by name. Line numbers stay the same.
  */
-export function prepare(source: string, given: Record<string, Plain> = {}, above: string[] = []): { script: string } | { error: Problem } {
+export function prepare(source: string, given: Record<string, Plain> = {}, above: string[] = [], versions: Record<string, string> = {}): { script: string } | { error: Problem } {
   const compiled = read(source);
   if ("error" in compiled) return { error: { message: compiled.error, ...(compiled.line && { line: compiled.line }) } };
 
@@ -36,8 +36,12 @@ export function prepare(source: string, given: Record<string, Plain> = {}, above
   }
   const names: string[] = [];
   const starts = new Map<string, { start: number; end: number }>();
+  const functions = new Map<string, { start: number; end: number }>();
   for (const node of body) {
-    if (node.type === "FunctionDeclaration") names.push(node.id.name);
+    if (node.type === "FunctionDeclaration") {
+      names.push(node.id.name);
+      functions.set(node.id.name, node);
+    }
     if (node.type !== "VariableDeclaration") continue;
     for (const { id, init } of node.declarations) {
       names.push(...declared(id));
@@ -45,12 +49,15 @@ export function prepare(source: string, given: Record<string, Plain> = {}, above
     }
   }
 
-  const changes = Object.entries(given).map(([name, value]) => ({ name, value, at: starts.get(name) }));
+  const lost = Object.keys(versions).find((name) => !functions.has(name));
+  if (lost) return { error: { message: `Keep the function \`${lost}\`. We try your test cases with other versions of it.` } };
+  const changes = Object.entries(given).map(([name, value]) => ({ name, value: JSON.stringify(value), at: starts.get(name) }));
   const missing = changes.find(({ at }) => !at);
   if (missing) return { error: { message: `Keep the line that gives \`${missing.name}\` its first value. We change that value to check whether your code works for other values too.` } };
+  changes.push(...Object.entries(versions).map(([name, value]) => ({ name, value, at: functions.get(name) })));
   for (const { value, at } of changes.sort((a, b) => b.at!.start - a.at!.start)) {
     const lines = code.slice(at!.start, at!.end).split("\n").length - 1;
-    code = code.slice(0, at!.start) + JSON.stringify(value) + "\n".repeat(lines) + code.slice(at!.end);
+    code = code.slice(0, at!.start) + value + "\n".repeat(Math.max(0, lines - value.split("\n").length + 1)) + code.slice(at!.end);
   }
 
   let start = "";

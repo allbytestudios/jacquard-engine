@@ -392,4 +392,11 @@
 .jq-table-letter { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 6px; background: #282c34; color: inherit; font: inherit; cursor: pointer; }
 .jq-table-letter:hover:enabled { border-color: #61afef; }
 .jq-table-letter:disabled { opacity: 0.5; cursor: default; }
+.jq-table-guesses { display: flex; flex-direction: column; gap: 4px; width: fit-content; min-height: 1.6em; margin: 0 auto 12px; padding: 0; list-style: none; text-align: left; }
+.jq-table-guesses b { display: inline-block; min-width: 2.2em; font-family: var(--wa-font-family-code); font-size: 20px; }
+.jq-table-ask { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
+.jq-table-number { width: 110px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #282c34; color: inherit; font-family: var(--wa-font-family-code); font-size: 20px; text-align: center; }
+.jq-table-guess { padding: 8px 18px; border: 1px solid var(--line); border-radius: 6px; background: #282c34; color: inherit; font: inherit; cursor: pointer; }
+.jq-table-guess:hover:enabled, .jq-table-number:focus { border-color: #61afef; }
+.jq-table-guess:disabled, .jq-table-number:disabled { opacity: 0.5; cursor: default; }
 .jq-table-letter[data-right] { border-color: #98c379; color: #98c379; opacity: 1; }

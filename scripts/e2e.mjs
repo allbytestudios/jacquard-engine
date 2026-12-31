@@ -850,6 +850,108 @@ async function buildsGuessTheWord() {
   await page.close();
 }
 
+/** Writes test cases that miss a mistake, then builds Guess the number out of functions and plays it. */
+async function buildsGuessTheNumber() {
+  const { page, errors, shot } = await open();
+  await page.setViewportSize({ width: 1280, height: 1600 });
+  const write = async (box, code) => {
+    await box.locator(".cm-content").click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(code);
+    await page.keyboard.press("Control+Enter");
+  };
+
+  await page.goto("http://localhost:4173/#unlock/F5");
+  const task = page.locator(".jq-cell-code").filter({ has: page.locator('[aria-label="Your code for The missing test case"]') });
+  const isFree = "function isFree(total: number): boolean {\n  return total >= 50;\n}\nconst below = isFree(20) === false;\nconst above = isFree(80) === true;\n";
+  await write(task, `${isFree}const allPass = below && above;`);
+  await task.getByText("Not yet.").waitFor();
+  await task.getByText("All your test cases pass, although this version has a mistake.").waitFor();
+  assert.equal(await task.locator(".jq-checks .jq-wrong").count(), 1);
+  await shot("test-cases-not-yet");
+  await write(task, `${isFree}const border = isFree(50) === true;\nconst allPass = below && border && above;`);
+  await task.getByText("Right.").waitFor();
+
+  await page.goto("about:blank");
+  await page.goto("http://localhost:4173/#unlock/guess-the-number");
+  const step = (title) => page.locator(".jq-scroller:not([hidden]) section", { has: page.locator("h2", { hasText: title }) }).last();
+  const pass = async (title, code) => {
+    await write(step(title), code);
+    await step(title).getByText("Right.").waitFor();
+  };
+  await shot("number-spec");
+  let code = `const secret: number = 37;
+const typed: string = "50";
+const guesses: number[] = [20, 60];
+function readGuess(text: string): number | null {
+  const value = Number(text);
+  return Number.isInteger(value) && value >= 1 && value <= 100 ? value : null;
+}
+const guess = readGuess(typed);
+`;
+  await pass("Step 1", code);
+  code += `type Answer = "too low" | "too high" | "correct";
+function compareGuess(secret: number, guess: number): Answer {
+  return guess < secret ? "too low" : guess > secret ? "too high" : "correct";
+}
+let answer: Answer | null = null;
+if (guess !== null) answer = compareGuess(secret, guess);
+`;
+  // A type that allows any string runs, but doesn't pass.
+  await write(step("Step 2"), code.replace('"too low" | "too high" | "correct"', "string"));
+  await step("Step 2").getByText("should be a type error, but your code allows it").waitFor();
+  await pass("Step 2", code);
+  code += 'const allPass = compareGuess(50, 49) === "too low" && compareGuess(50, 50) === "correct" && compareGuess(50, 51) === "too high";\n';
+  await pass("Step 3", code);
+  await pass("Step 4", `${code}function gameResult(answer: Answer | null, left: number): "won" | "lost" | null {
+  if (answer === "correct") return "won";
+  return left === 0 ? "lost" : null;
+}
+const left = 7 - guesses.length - (guess === null ? 0 : 1);
+const result = gameResult(answer, left);`);
+
+  const table = page.locator(".jq-table");
+  const says = table.locator(".jq-table-says");
+  const input = table.getByLabel("Your guess");
+  const enter = async (text) => {
+    await input.fill(text);
+    await input.press("Enter");
+    await page.waitForFunction(() => {
+      const table = document.querySelector(".jq-table");
+      return !table.querySelector("input").disabled || table.innerText.includes("The game is over.");
+    });
+    return says.innerText();
+  };
+  await table.locator("wa-button").click();
+  await table.getByText("I picked a number from 1 to 100.").waitFor();
+  assert.equal(await enter("hello"), "That isn't a whole number from 1 to 100. Try again.");
+  assert.match(await table.innerText(), /Guesses left: 7/);
+  let [low, high, said] = [1, 100, ""];
+  while (!said.startsWith("The game is over")) {
+    const guess = Math.floor((low + high) / 2);
+    said = await enter(String(guess));
+    if (said.includes("too low")) low = guess + 1;
+    else high = guess - 1;
+    if (low > 1 && high < 100) await shot("number-play");
+  }
+  assert.match(said, /You won! The number was \d+\.$/, "halving always finds it");
+  await shot("number-over");
+
+  // Always guessing 1 loses, or wins right away.
+  await table.locator("wa-button").click();
+  do said = await enter("1"); while (!said.startsWith("The game is over"));
+  assert.match(said, /You (lost|won)/);
+  if (said.includes("lost")) assert.equal(await table.locator(".jq-table-guesses li").count(), 7);
+
+  await page.getByText("Chapter 4: Interfaces and objects is now open.").first().waitFor();
+  await page.setViewportSize({ width: 375, height: 700 });
+  await table.scrollIntoViewIfNeeded();
+  await shot("number-phone");
+  assert.ok(await table.evaluate((node) => node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth), "fits a phone");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 /** On a Mac, texts and hints name its own keys, and those work. */
 async function knowsAMac() {
   const { page, errors, shot } = await open();
@@ -1043,7 +1145,7 @@ async function checksTypes() {
   await page.goto("about:blank");
   await page.route(/\/types-[^/]*\.js$/, (route) => route.abort());
   await page.goto("http://localhost:4173/#unlock/T1");
-  const list = cell("Your code for An empty list");
+  const list = cell("Your code for An empty array");
   await write(list, "const temperatures: number[] = [];\ntemperatures.push(21);\ntemperatures.push(19);");
   await run();
   await list.getByText("We couldn't load the type checker").waitFor();
@@ -1077,8 +1179,8 @@ async function teachesLists() {
   await page.locator(".jq-page").waitFor();
 
   // Predict, see it written properly, then change the program.
-  const queue = task("Changing a list");
-  await queue.getByLabel("What does Changing a list print?").click();
+  const queue = task("Changing an array");
+  await queue.getByLabel("What does Changing an array print?").click();
   await tool("Run");
   await says(queue, "Type what you think it prints first.");
   await page.keyboard.insertText("dev, ben, cleo");
@@ -1163,8 +1265,8 @@ async function teachesLists() {
   await card.getByText("It changes on line 3.").waitFor();
   await page.keyboard.press("Escape");
   await tool("Guide");
-  await card.getByRole("button", { name: "[ ] creates a list" }).click();
-  await card.getByText("JavaScript calls it an").waitFor();
+  await card.getByRole("button", { name: "[ ] creates an array" }).click();
+  await card.getByText("which is a list of values").waitFor();
   await page.keyboard.press("Escape");
   await shot("notebook");
 
@@ -1195,7 +1297,7 @@ async function teachesLists() {
   await page.getByRole("button", { name: "Expand all" }).click();
   await total.locator(".cm-content").waitFor();
   await page.reload();
-  const next = task("Build a new list");
+  const next = task("Build a new array");
   await next.locator(".cm-content").scrollIntoViewIfNeeded();
   const before = (await next.locator(".cm-content").boundingBox()).y;
   await next.locator(".cm-content").click();
@@ -1773,7 +1875,7 @@ async function walksInARoom() {
 
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet, shapesATable, buildsARoom]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, buildsGuessTheNumber, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet, shapesATable, buildsARoom]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

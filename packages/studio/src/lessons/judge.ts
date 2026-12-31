@@ -21,7 +21,7 @@ export interface CheckOutcome {
 
 const pairs = (values: object = {}) => Object.entries(values).map(([name, value]) => `${name} = ${describe(value).text}`);
 
-export function judgeProgram({ name, given, holds = {}, prints }: ProgramCheck, result: ProgramResult): CheckOutcome {
+export function judgeProgram({ name, given, versions, holds = {}, prints }: ProgramCheck, result: ProgramResult): CheckOutcome {
   const actual = Object.keys(holds).filter((key) => Object.hasOwn(result.values, key)).map((key) => `${key} = ${result.values[key]!.text}`);
   const outcome = {
     name,
@@ -29,7 +29,9 @@ export function judgeProgram({ name, given, holds = {}, prints }: ProgramCheck, 
     expected: [...pairs(holds), ...(prints ?? []).map((line) => `prints ${line}`)],
     actual: result.error ? [] : [...actual, ...(prints ? result.output.map((line) => `prints ${line}`) : [])],
   };
-  const detail = findProblem(holds, prints, result);
+  let detail = findProblem(holds, prints, result);
+  const missed = versions && !result.error && Object.entries(holds).some(([key, value]) => value === false && result.values[key]?.value === true);
+  if (missed) detail = "All your test cases pass, although this version has a mistake. Which input would show it?";
   return { ...outcome, passed: detail === undefined, ...(detail !== undefined && { detail }) };
 }
 

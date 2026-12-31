@@ -1,4 +1,4 @@
-import { course, drafts, lessons, programming101, projects, revisions, showDrafts, stepNames, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
+import { course, drafts, glossary, lessons, programming101, projects, revisions, showDrafts, stepNames, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Device, NOBODY } from "./device";
 import { explainError } from "./errors";
@@ -22,8 +22,8 @@ const released = { lessons: Object.keys(lessons), projects: Object.keys(projects
 showDrafts();
 
 /** Runs a program as the sandbox does, but right here. */
-function run(source: string, given?: ProgramCheck["given"], above?: string[]): ProgramResult {
-  const prepared = prepare(source, given, above);
+function run(source: string, given?: ProgramCheck["given"], above?: string[], versions?: ProgramCheck["versions"]): ProgramResult {
+  const prepared = prepare(source, given, above, versions);
   if ("error" in prepared) return { output: [], values: {}, error: prepared.error };
   let sent: unknown;
   new Function("self", "postMessage", "console", `const __jqProgram = (...args) => self.__jqProgram(...args);${prepared.script}`)(
@@ -35,7 +35,7 @@ const changed = (task: PredictTask, source: string) => judgeChange(task.change!,
   const other = vary(source, use);
   return [use, other === undefined ? undefined : run(other)];
 })));
-const check = (task: WriteTask, source: string) => task.checks.map((item) => judgeProgram(item, run(source, item.given)));
+const check = (task: WriteTask, source: string) => task.checks.map((item) => judgeProgram(item, run(source, item.given, [], item.versions)));
 const passes = (task: WriteTask, source: string) => check(task, source).every(({ passed }) => passed);
 /** Runs every program in the explanation. */
 const runExplained = (progress: LessonProgress) => explainIds(lessons.D2!).forEach((id) => progress.record(lessons.D2!, { id }, true));
@@ -112,7 +112,7 @@ describe.each(Object.values(lessons))("lesson $id", (lesson) => {
 
 describe.each([...Object.values(projects), oldGame].map((game) => ({ game, name: game === oldGame ? `${game.id}, as released` : game.id })))("milestone $name", ({ game }) => {
   const outcomes = (step: (typeof game.steps)[number], source: string) =>
-    step.checks.map((item) => judgeProgram(item, run(source, item.given ?? {}, gameAbove(item))));
+    step.checks.map((item) => judgeProgram(item, run(source, item.given ?? {}, gameAbove(item), item.versions)));
   const works = (step: (typeof game.steps)[number], source: string) => outcomes(step, source).every(({ passed }) => passed);
 
   it("is in the course, and marked as ready there", () => {
@@ -134,7 +134,7 @@ describe.each([...Object.values(projects), oldGame].map((game) => ({ game, name:
     for (const block of game.explain) if (block.kind === "code") {
       const { output, error } = run(block.code, {}, gameAbove(game.sample ?? {}));
       expect(error).toBeUndefined();
-      expect(output.slice(0, 2)).toEqual(game.id === "guess-the-word" ? ["tree", "e"] : ["rock", "scissors"]);
+      expect(output.slice(0, 2)).toEqual({ "guess-the-word": ["tree", "e"], "guess-the-number": ["51", "NaN"] }[game.id] ?? ["rock", "scissors"]);
     }
     for (const { solution } of game.steps) {
       for (const { 0: word, index } of solution.matchAll(/\w+|[^\s\w]/g)) {
@@ -236,6 +236,71 @@ describe("before functions are taught", () => {
       expect(bare, id).not.toMatch(/\bfunction\b|=>/);
       for (const [, name] of bare.matchAll(/(?<![.\w])(\w+)\s*\(/g)) expect(keywords, `${id}: ${name}()`).toContain(name);
     }
+  });
+});
+
+describe("guess the number", () => {
+  const { steps } = projects["guess-the-number"]!;
+  const last = steps.at(-1)!;
+
+  it("can always be won in 7 guesses, by halving", () => {
+    for (const secret of [1, 37, 64, 100]) {
+      const guesses: number[] = [];
+      let [low, high] = [1, 100];
+      let result: unknown = null;
+      while (result === null) {
+        const guess = Math.floor((low + high) / 2);
+        const { values } = run(last.solution, { secret, typed: String(guess), guesses });
+        guesses.push(guess);
+        if (values.answer!.value === "too low") low = guess + 1;
+        else high = guess - 1;
+        result = values.result!.value;
+      }
+      expect(result, String(secret)).toBe("won");
+    }
+  });
+});
+
+describe("arrays", () => {
+  it("are called that in the preview, also in the glossary, and visitors keep the old words", () => {
+    const first = (lesson: typeof before.D2) => lesson!.explain.find(({ kind }) => kind === "text") as { text: string };
+    expect(first(lessons.D2).text).toContain("An **array** solves this. It's a list of values: one variable");
+    expect(first(before.D2).text).toContain("A **list** solves this.");
+    expect(glossary["list ["]!.what).toMatch(/form an \*\*array\*\*, which is a list of values\.$/);
+    expect(lessons.D2!.use.map(({ code, solution }) => [code, solution])).toEqual(before.D2!.use.map(({ code, solution }) => [code, solution]));
+    for (const id of ["Q4", "D1", "D2", "D3", "D4"]) expect(JSON.stringify({ ...lessons[id], more: [] }), id).not.toMatch(/\b[Aa] array\b/);
+  });
+});
+
+describe("test cases that learners write", () => {
+  const written = Object.values(lessons).flatMap(({ use, test }) => [...use, ...test.flat()]).filter((item): item is WriteTask => item.kind === "write" && item.checks.some(({ versions }) => versions));
+
+  it("have to notice every mistake, so none passes without real ones", () => {
+    expect(written.length).toBeGreaterThan(4);
+    for (const task of written) {
+      for (const { versions, name } of task.checks) if (versions) expect(name).toMatch(/they notice|test cases notice/);
+      const { solution } = task;
+      const real = solution.match(/^const allPass = .*;$/m)![0];
+      for (const fake of ["true", "false"]) expect(passes(task, solution.replace(real, `const allPass = ${fake};`)), task.id).toBe(false);
+      // Each of the solution's own test cases is needed.
+      for (const name of real.match(/\w+(?= &&|;)/g)!) {
+        expect(passes(task, solution.replace(real, real.replace(new RegExp(`\\b${name}\\b`), "true"))), `${task.id} without ${name}`).toBe(false);
+      }
+    }
+  });
+
+  it("says what is wrong with them", () => {
+    const task = written.find(({ id }) => id === "missing-border")!;
+    const outcomes = check(task, `${task.code}const allPass = below && above;`);
+    expect(outcomes.map(({ passed }) => passed)).toEqual([true, false, true, true]);
+    expect(outcomes[1]!.detail).toContain("this version has a mistake");
+    expect(check(task, "const allPass = true;")[1]!.detail).toContain("Keep the function `isFree`");
+  });
+
+  it("run with another version in the same place", () => {
+    const source = "function f(a: number): number {\n  return a;\n}\nconst b = f(2);\nmissing;";
+    expect(run(source.replace("\nmissing;", ""), {}, [], { f: "function f(a) { return a * 10; }" }).values.b).toEqual({ text: "20", value: 20 });
+    expect(run(source, {}, [], { f: "function f(a) { return a * 10; }" }).error!.line).toBe(run(source).error!.line);
   });
 });
 
@@ -432,13 +497,14 @@ describe("progress", () => {
 });
 
 describe("unreleased lessons", () => {
-  it("shows new versions of released lessons only in a preview, with the same programs", () => {
+  it("shows new versions of released lessons only in a preview, with the same programs first", () => {
     for (const [id, lesson] of Object.entries(revisions)) {
       expect(before[id]).toBeDefined();
       expect(before[id]).not.toBe(lesson);
       expect(lessons[id]).toBe(lesson); // showDrafts has put it there
       const programs = ({ explain }: typeof lesson) => explain.flatMap((block) => (block.kind === "code" ? [block.code] : []));
-      expect(programs(lesson)).toEqual(programs(before[id]!));
+      const old = programs(before[id]!);
+      expect(programs(lesson).slice(0, old.length)).toEqual(old);
     }
   });
 
@@ -581,7 +647,7 @@ describe("explaining a program", () => {
     expect(about("for (")!.title).toBe("for...of");
     expect(about("> 17")!.title).toBe(">");
     expect(about(".log", 1)!.title).toBe("console.log");
-    expect(about("[18")!.title).toBe("[ ] creates a list");
+    expect(about("[18")!.title).toBe("[ ] creates an array");
     expect(explainAt("a[0];", 1)!.title).toBe("[ ] gets a value by position");
     expect(explainAt("for (let i = 0; i < 3; i++) {}", 14)!.topic).toBe("Q4");
     expect(about("\n\nfor")).toBeUndefined();
@@ -593,16 +659,19 @@ describe("explaining a program", () => {
     expect(explainAt("const q = [1];\nq.push(2);\nq[0] = 3;", 6)!.what).toContain("It changes on line 2 and 3.");
   });
 
-  it("has an explanation for everything in the lessons", () => {
-    const all = Object.values(lessons).flatMap((lesson) => [
+  it.each(Object.values(lessons))("has an explanation for everything in lesson $id", (lesson) => {
+    const all = [
       ...lesson.explain.flatMap((block) => (block.kind === "code" ? [block.code] : [])),
       ...[...lesson.examples, ...lesson.use, ...lesson.test.flat(), ...lesson.more.examples, ...lesson.more.practice]
         .flatMap((item) => (item.kind === "choice" ? [] : item.kind === "write" ? [item.code, item.solution] : [item.code])),
-    ]);
-    const explained = Object.values(lessons).flatMap(({ explain }) => explain.flatMap((block) => (block.kind === "code" ? [block.code] : [])));
+    ];
+    const explained = lesson.explain.flatMap((block) => (block.kind === "code" ? [block.code] : []));
     for (const source of all) {
       for (const { 0: token, index } of source.matchAll(/\w+|[^\s\w]/g)) expect(explainAt(source, index, explained), `${token} in ${source}`).toBeDefined();
     }
+  });
+
+  it("lists what is in a program", () => {
     expect(explainAll(code).map(({ title }) => title)).toEqual(expect.arrayContaining(["const", "temperatures", "for...of", "if", "warm"]));
   });
 

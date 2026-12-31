@@ -112,6 +112,13 @@ below. Books are named like college courses: the hundreds are the level, the las
   mean, what would others expect, how much space does it take.
 - **Programming 201** and up: advanced objects (abstract functions, inheritance, seams, stand-ins, table-driven tests, golden data sets lightly), design.
   Later: data analysis and data science, linting and coding with others (such as 202 or 203), compiled and interpreted languages in detail.
+- **Note for later: data analysis and machine learning design, probably a 300-level course** (the owner, 2026-12-30). Taught in a notebook in the style of Jupyter, as its own view next to the
+  code editor and the visual editor. Projects: balance the stats of a game (change a number, simulate many fights, read the chart) and analyse recordings of automatic playthroughs.
+  Our lesson pages are already a notebook. Missing: charts and tables as results, reading a project's data and saving a value back, and running the game's own rules
+  without pictures and with chance from a seed (`docs/engine/AI.md`, section 4). The notebook must use the game's own rules and its one file of stats, never a copy.
+- **Chapter 3 is written** (2026-12-30), in the preview: T1, T3, T4, T6, F1, F2, F4, F5 and Guess the number. T3 also teaches `type` for giving a union a name, so T2
+  in chapter 4 only needs `interface`, and `type` for objects. Guess the number has five numbered requirements and four steps: read the guess, compare it, write
+  test cases for that function, and decide the end. A guess is a number and not an object, unlike in the older plan below, because one value is enough.
 - Once chapter 4 is written: an inventory of all topics next to MIT's readings, before planning 201.
 
 **Topics for approval: 1.0.** Status is *proposed*, *approved*, *changed* or *rejected*, and only the owner changes it.
@@ -149,6 +156,7 @@ step and the starting program say exactly what each value is, which the owner as
 
 **No functions before chapter 3** (the owner, 2026-12-30): a milestone's program is one turn of the game. It starts with plain values, with comments that say what they are, and the game
 fills them in and runs it again for each turn. A test checks that no program in chapters 1 and 2 makes or calls a function of its own.
+The one exception is `console.log`: the first lesson says right after the first program that it is an object and a function, taught in chapters 2 and 3, and to read it as "print this" until then.
 
 **Rock, paper, scissors,** built (`lessons/src/texts/rock-paper-scissors.ts`), starting point agreed with the owner 2026-12-29. The buttons, the pictures and the computer's random choice
 are given. The learner writes the rules in four steps, each with its own check: the same choice is a draw; who wins when they

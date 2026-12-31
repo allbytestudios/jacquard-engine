@@ -111,7 +111,7 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
     }, () => {});
   };
 
-  const view = new EditorView({
+  const view: EditorView = new EditorView({
     parent: holder,
     state: EditorState.create({
       doc: options.code,

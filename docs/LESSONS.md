@@ -163,7 +163,7 @@ New lessons and milestones go to the public site hidden, so that the owner can c
   `drafts` has the rest, for making the pages.
 - It hides, it doesn't protect: anyone who knows the address can turn it on, and the texts are in the public code. Nothing secret belongs in a draft.
 - A new version of a released lesson goes in `revisions` in `packages/lessons/src/index.ts`, next to the old one. Visitors keep the old one until
-  the new text replaces it. Its programs must keep their order, because progress is shared.
+  the new text replaces it. Its programs must keep their order, because progress is shared. New programs come after them.
 - Changes to the notebook and the glossary are public as soon as they are deployed.
 - The playground always shows everything.
 
@@ -179,4 +179,4 @@ The owner checks new work on their own computer first:
 
 ## Not there yet
 
-Stepping through a lesson's program in the debugger, and checking the tests that learners write themselves, for F5 and F6.
+Stepping through a lesson's program in the debugger.

@@ -147,6 +147,10 @@ default) so the host can plug in its own API. **No personal names, and nothing t
   `lessons/src/course.ts`; `showDrafts` swaps it into `course`, with the new titles and step names), and steps called Spec, Test cases, Development, Verify. Decisions: CURRICULUM.md, 3.0.
   A red line always means that the program doesn't run (`lessons/read.ts`, also for type errors and a single `&`); never add warnings. `news.shown` tells if the new version is on.
   Still to write: the spec boxes, "array" for "list" in the texts, primitive types, "null, undefined and NaN", specs for milestones, checking the learner's own test cases.
+- 2026-12-30: chapter 3 written, as drafts: T3, T4, T6, F2, F5 and the milestone Guess the number. T6, F2 and F5 are adapted from MIT 6.102, with their
+  sources in `lessons/src/texts/LICENSE.md`. **Checking learners' own test cases:** they end in a boolean `allPass`, and `versions` in a check
+  (`lesson.ts`) puts in a function with a mistake, which must make it false. A milestone can be `typed`. `lessons/src/arrays.ts` changes "list" to
+  "array" in the preview; when that is released, change the texts themselves and delete it.
 - 2026-12-30: the engine and its editor have their own documents, with their state and next steps: **`docs/engine/README.md`, read it before engine work**. A separate agent works on them; other sessions work on the Academy. That page says who owns which package.
   **Doors aren't part of the engine** (the owner's decision). The editor isn't in the bundle for host sites (`build:studio`) yet.
 - Shortcuts: write them as on Windows (`Ctrl+Z`, `F1`). `studio/src/keys.ts` shows them as they are on a Mac, in all texts (`rich`) and button hints.

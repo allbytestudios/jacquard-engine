@@ -34,14 +34,19 @@ export function explainAll(code: string, above: string[] = [], names: Names = {}
   return [...found.values()];
 }
 
-const read = (code: string) => typescriptLanguage.parser.parse(code).topNode;
+/** The last program that was read, because one is usually asked about word by word. */
+let last: { code: string; node: SyntaxNode } | undefined;
+const read = (code: string): SyntaxNode => {
+  if (last?.code !== code) last = { code, node: typescriptLanguage.parser.parse(code).topNode };
+  return last.node;
+};
 
 function explainNode(code: string, node: SyntaxNode, above: string[], names: Names): GlossaryEntry | undefined {
   const text = code.slice(node.from, node.to);
   const parent = node.parent?.name ?? "";
   switch (node.name) {
     case "Number": return glossary.number;
-    case "String": return glossary.text;
+    case "String": return glossary[parent === "LiteralType" ? "type text" : "text"];
     case "TemplateString": case "InterpolationStart": case "InterpolationEnd": return glossary.template;
     case "LineComment": case "BlockComment": return glossary.comment;
     case "PropertyName": case "PropertyDefinition": return (node.name === "PropertyName" && known(`.${text}`)) || { ...glossary.property!, title: text, what: `\`${text}\` is a **property**: a value with a name that belongs to an object.` };
@@ -49,16 +54,23 @@ function explainNode(code: string, node: SyntaxNode, above: string[], names: Nam
       title: text,
       what: `Nothing in this program creates \`${text}\`. It could be a spelling mistake, or a part of JavaScript that we don't explain here yet.`,
     };
-    case "Equals": return glossary["set ="];
-    case "TypeName": return known(`type ${text}`);
+    case "Equals": return glossary[parent === "TypeAliasDeclaration" ? "type =" : "set ="];
+    case "TypeDefinition": case "TypeName": return known(`type ${text}`) ?? explainType(code, text) ?? above.map((other) => explainType(other, text)).find(Boolean);
+    case "Optional": return glossary["type ?"];
     case "[": case "]": return glossary[parent === "ArrayType" ? "type [" : parent === "MemberExpression" ? "position [" : "list ["];
     case "{": case "}": return glossary[parent === "ObjectType" ? "type {" : parent.startsWith("Object") ? "object {" : "block {"];
-    case "(": case ")": return glossary[parent === "ArgList" ? "call (" : parent === "ParamList" ? "input (" : "group ("];
+    case "(": case ")": return glossary[parent === "ArgList" ? "call (" : parent === "ParamList" ? "input (" : parent === "ParenthesizedType" ? "type (" : "group ("];
     case ";": return glossary[parent === "ObjectType" ? "type ;" : parent === "ForSpec" || node.parent?.parent?.name === "ForSpec" ? "in-between ;" : "end ;"];
     case "for": return glossary[node.parent?.getChild("ForOfSpec") ? "for of" : "for"];
-    case ":": return parent === "TypeAnnotation" ? glossary["type :"] : parent === "Property" ? glossary["property :"] : parent.endsWith("Label") ? glossary["case :"] : parent === "ConditionalExpression" ? glossary["?"] : undefined;
+    case ":": return parent === "TypeAnnotation" && node.parent?.parent?.name === "FunctionDeclaration" ? glossary["result :"] : parent === "TypeAnnotation" ? glossary["type :"] : parent === "Property" ? glossary["property :"] : parent.endsWith("Label") ? glossary["case :"] : parent === "ConditionalExpression" ? glossary["?"] : undefined;
     default: return parent === "ConditionalExpression" && text === ":" ? glossary["?"] : known(text);
   }
+}
+
+/** A type that the program gave a name. */
+function explainType(code: string, name: string): GlossaryEntry | undefined {
+  const made = code.match(new RegExp(`\\btype ${name} = ([^;\\n]+)`));
+  return made ? { title: name, what: `\`${name}\` is a name that the programmer chose for a type. It means \`${made[1]!.trim()}\`.`, topic: "T3" } : undefined;
 }
 
 /** A name from a program above. */

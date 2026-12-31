@@ -199,5 +199,65 @@ const letters: MakeBoard = (choose) => {
   };
 };
 
+/** How many guesses the rules allow. */
+const MOST_GUESSES = 7;
+
+const numbers: MakeBoard = (choose) => {
+  let secret = 0;
+  let guesses: { guess: number; answer: string }[] = [];
+  let left = MOST_GUESSES;
+  let result: unknown;
+  const history = element("ol", "jq-table-guesses");
+  const counted = element("p", "jq-quiet");
+  const input = element("input", "jq-table-number");
+  input.type = "text"; // the learner's program has to cope with anything
+  input.inputMode = "numeric";
+  input.maxLength = 20;
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", "Your guess");
+  const send = choiceButton("jq-table-guess", () => {}, "Guess");
+  send.type = "submit";
+  const form = element("form", "jq-table-ask", input, send);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!send.disabled) choose(input.value);
+  });
+  const draw = () => {
+    history.replaceChildren(...guesses.map(({ guess, answer }) => element("li", "", element("b", "", String(guess)), ` ${answer}`)));
+    counted.textContent = `Guesses left: ${left}`;
+  };
+  return {
+    prompt: "I picked a number from 1 to 100. Type your guess.",
+    top: [history, counted],
+    bottom: form,
+    reset() {
+      secret = 1 + Math.floor(Math.random() * 100);
+      guesses = [];
+      left = MOST_GUESSES;
+      result = null;
+      input.value = "";
+      draw();
+    },
+    allow(can) {
+      input.disabled = send.disabled = !can;
+      if (can) input.focus({ preventScroll: true });
+    },
+    given: (value) => ({ secret, typed: value, guesses: guesses.map(({ guess }) => guess) }),
+    after(held) {
+      result = held.result;
+      left = count(held.left);
+      input.value = "";
+      const answer = text(held.answer, 40);
+      const counts = typeof held.guess === "number";
+      if (counts) guesses.push({ guess: count(held.guess), answer });
+      draw();
+      return counts ? `${count(held.guess)} is ${answer || "a guess, but your program has no answer"}. Guess again.` : "That isn't a whole number from 1 to 100. Try again.";
+    },
+    // After the last guess it ends, whatever the program says.
+    isOver: () => result === "won" || result === "lost" || guesses.length >= MOST_GUESSES,
+    over: () => (result === "won" ? `The game is over. You won! The number was ${secret}.` : result === "lost" ? `The game is over. You lost. The number was ${secret}.` : "The game is over."),
+  };
+};
+
 /** The table of each game, by the milestone's id. */
-export const boards: Record<string, MakeBoard> = { "rock-paper-scissors": hands, "guess-the-word": letters };
+export const boards: Record<string, MakeBoard> = { "rock-paper-scissors": hands, "guess-the-word": letters, "guess-the-number": numbers };

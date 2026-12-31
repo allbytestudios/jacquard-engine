@@ -1,5 +1,11 @@
 // Licensed under CC BY-SA 4.0, unlike the code around it: see LICENSE.md in this folder.
-import type { Lesson } from "../lesson";
+import type { Block, Lesson } from "../lesson";
+
+/** The end of the explanation in the preview. */
+export const primitives: Block = {
+  kind: "text",
+  text: "Numbers and strings are two of the **primitive types**. These are the basic kinds of value that everything else is built from, and you'll find them in nearly every programming language. There are a few more. The next lesson has **booleans**, which are just `true` and `false`, and chapter 2 has `null` and `undefined`, for when there's no value at all.",
+};
 
 export const variables: Lesson = {
   id: "Q1",

@@ -57,6 +57,11 @@ export interface ProgramCheck {
   name: string;
   /** Starts the program with other values in these variables, so that a fixed answer doesn't pass. */
   given?: Record<string, Plain>;
+  /**
+   * For test cases that the learner writes: puts another version of these functions in the program, by name, as JavaScript.
+   * With a version that has a mistake, their test cases must notice it.
+   */
+  versions?: Record<string, string>;
   /** What these variables must hold when the program has ended. */
   holds?: Record<string, Plain>;
   /** The lines it must print. */
@@ -151,6 +156,8 @@ export interface Project {
   id: string;
   title: string;
   goal: string;
+  /** Its programs are checked for type errors, as in a lesson. */
+  typed?: true;
   explain: Block[];
   /** The program the first step starts from. */
   code: string;

@@ -28,7 +28,7 @@ export function explainError(message: string, line = ""): string | undefined {
   found = message.match(/^(.+) is not a function$/);
   if (found) return `The parentheses after \`${found[1]}\` try to run it as a function, but it isn't one. Did you spell the name right?`;
   found = message.match(/^(.+) is not iterable$/);
-  if (found) return `A \`for...of\` loop needs a list to go through, and \`${found[1]}\` isn't one.`;
+  if (found) return `A \`for...of\` loop needs an array or a string to go through, and \`${found[1]}\` isn't one.`;
   return explainSyntax(message);
 }
 
@@ -57,9 +57,9 @@ export function explainTypeError({ code, message }: { code: number; message: str
   if (parts) return `This value doesn't have everything that its type asks for. These are missing: ${parts[1]}.`;
   parts = found(/^Object literal may only specify known properties, (?:and|but) '(.+?)' does not exist in type/);
   if (parts) return `The type doesn't have a property named \`${parts[1]}\`. Check the spelling, or leave it out.`;
-  if (code === 2322 || code === 2345) {
-    parts = found(/^(?:Type|Argument of type) '(.+)' is not assignable to (?:type|parameter of type) '(.+)'\.$/);
-    if (parts) return `This needs a value of type \`${parts[2]}\`, but it gets one of type \`${parts[1]}\`.`;
+  if (code === 2322 || code === 2345 || code === 2820) {
+    parts = found(/^(?:Type|Argument of type) '(.+?)' is not assignable to (?:type|parameter of type) '(.+?)'\.(?: Did you mean '(.+)'\?)?$/);
+    if (parts) return `This needs a value of type \`${parts[2]}\`, but it gets one of type \`${parts[1]}\`.${parts[3] ? ` Did you mean \`${parts[3]}\`?` : ""}`;
   }
   parts = found(/^Property '(.+?)' (?:does not exist|may not exist) on type '(.+?)'\.(?: Did you mean '(.+)'\?)?/);
   if (parts) return `A value of type \`${parts[2]}\` doesn't have \`${parts[1]}\`.${parts[3] ? ` Did you mean \`${parts[3]}\`?` : ""}`;
@@ -75,6 +75,9 @@ export function explainTypeError({ code, message }: { code: number; message: str
   if (code === 2367) return "These two types have nothing in common, so the answer would always be the same. Is one of the values misspelled, or of the wrong type?";
   if (code === 2362 || code === 2363) return "You can only calculate with numbers, and this value isn't one.";
   if (code === 7006 || code === 7031) return "TypeScript can't work out the type here, so you have to write it, as in `age: number`.";
+  if (code === 2678) return "This `case` can never match, because the type doesn't allow that value. Check the spelling.";
+  if (code === 2355) return "This function says that it gives something back, but it doesn't have a `return` yet.";
+  if (code === 2366) return "This function can reach its end without a `return`, so sometimes it wouldn't give back what it says.";
   if (code === 2454) return "This variable doesn't have a value yet at this point.";
   parts = found(/^Expected (.+) arguments?, but got (\d+)\.$/);
   if (parts) return `This function needs ${parts[1]} ${parts[1] === "1" ? "value" : "values"} between its parentheses, but it gets ${parts[2]}.`;

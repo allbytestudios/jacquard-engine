@@ -24,11 +24,11 @@ export async function runProgram(parent: HTMLElement, source: string, signal?: A
 }
 
 /** Runs a program once for each set of starting values and programs above it. */
-function runWith(parent: HTMLElement, source: string, sets: { given: Record<string, Plain>; above: string[] }[], signal?: AbortSignal): Promise<ProgramResult[]> {
+function runWith(parent: HTMLElement, source: string, sets: { given: Record<string, Plain>; above: string[]; versions?: Record<string, string> | undefined }[], signal?: AbortSignal): Promise<ProgramResult[]> {
   const results: ProgramResult[] = [];
   const scripts: { id: string; code: string }[] = [];
-  sets.forEach(({ given, above }, i) => {
-    const prepared = prepare(source, given, above);
+  sets.forEach(({ given, above, versions }, i) => {
+    const prepared = prepare(source, given, above, versions);
     if ("error" in prepared) results[i] = { output: [], values: {}, error: prepared.error };
     else scripts.push({ id: String(i), code: prepared.script });
   });
@@ -55,7 +55,7 @@ export async function checkProgram<Check extends ProgramCheck>(
 ): Promise<TaskResult> {
   const prepared = prepare(source);
   if ("error" in prepared) return { passed: false, problem: prepared.error };
-  const results = await runWith(parent, source, task.checks.map((check) => ({ given: check.given ?? {}, above: above(check) })), signal);
+  const results = await runWith(parent, source, task.checks.map((check) => ({ given: check.given ?? {}, above: above(check), versions: check.versions })), signal);
   const checks = task.checks.map((check, i) => judgeProgram(check, results[i]!));
   return { passed: checks.every(({ passed }) => passed), checks };
 }
