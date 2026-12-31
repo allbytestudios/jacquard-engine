@@ -1,0 +1,12 @@
+// For other projects that show or run code, such as a site with lessons. Together with `parts.ts` this is all they may use of the studio: everything else can change at any time.
+// Nothing here needs a page, so it also works in tests and workers.
+export { runScripts } from "./checks/frame";
+export { isSame } from "./checks/run";
+export { compile, type CompileResult } from "./compile";
+export { describe } from "./debug/recorder";
+export { explainError, explainTypeError, redLine } from "./errors";
+export { keys } from "./keys";
+export { changedNames, freeNames, madeNames, placeOfName } from "./names";
+export { memoryRecords, openRecords, type Records } from "./records";
+export type { TypeProblem, TypeReport } from "./types/check";
+export { findTypeErrors } from "./types/client";

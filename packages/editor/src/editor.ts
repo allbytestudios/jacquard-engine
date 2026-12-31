@@ -1,6 +1,6 @@
 // The editor for sprite sheets, animations, objects with their shapes, and rooms.
 import { cellSize } from "@jacquard-engine/core";
-import { openRecords, type Records } from "@jacquard-engine/studio/src/lessons/records";
+import { openRecords, type Records } from "@jacquard-engine/studio/src/records";
 import { button, choose, element, icon } from "@jacquard-engine/studio/src/ui";
 import { ArrowLeft, Compass, DoorClosed, Download, FilePlus, Film, FolderOpen, Footprints, House, Image as ImageIcon, ImagePlus, Plus, Redo2, Shapes, Undo2, UserRound, X } from "lucide";
 import { animationPanel, walkingSpeed } from "./animation-panel";

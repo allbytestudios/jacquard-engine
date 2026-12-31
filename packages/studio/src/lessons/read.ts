@@ -1,7 +1,7 @@
 import { news } from "@jacquard-engine/lessons";
 import { parse, type Node } from "acorn";
 import { transform } from "sucrase";
-import { compile, type CompileResult } from "../compile";
+import { compile, type CompileResult } from "@jacquard-engine/studio/src/tools";
 
 type Operator = "and" | "or" | "not";
 const SIGNS: Record<Operator, string> = { and: "&&", or: "||", not: "!" };

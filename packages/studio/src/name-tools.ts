@@ -2,7 +2,6 @@ import { acceptCompletion, type Completion, type CompletionContext, type Complet
 import { typescriptLanguage } from "@codemirror/lang-javascript";
 import type { Extension, Range } from "@codemirror/state";
 import { Decoration, EditorView, keymap, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { glossary } from "@jacquard-engine/lessons";
 import { X } from "lucide";
 import { followsName } from "./keys";
 import { createPopup } from "./guide/popup";
@@ -19,6 +18,8 @@ export interface NameToolsOptions {
   above?(): string;
   /** How to get to a name that is made there. */
   goAbove?(name: string): (() => void) | undefined;
+  /** Another explanation for something that is suggested after a dot, such as "push". */
+  describe?(name: string): string | undefined;
 }
 
 const USE = Decoration.mark({ class: "jq-same-name" });
@@ -29,7 +30,7 @@ const LINK = Decoration.mark({ class: "jq-name-link" });
  * used, as Shift+F12 does anywhere. The name at the cursor lights up everywhere in the file. After a dot, it suggests
  * what the value has.
  */
-export function nameTools({ path, files, goTo, above, goAbove }: NameToolsOptions): Extension {
+export function nameTools({ path, files, goTo, above, goAbove, describe }: NameToolsOptions): Extension {
   /** How to get to the name at this position, when it is made in a program above. */
   const wayUp = (view: EditorView, at: number) => {
     const word = view.state.wordAt(at);
@@ -144,14 +145,29 @@ export function nameTools({ path, files, goTo, above, goAbove }: NameToolsOption
   return [
     plugin,
     keymap.of([{ key: "F12", run: follow(false), shift: follow(true) }, { key: "Tab", run: acceptCompletion }]),
-    typescriptLanguage.data.of({ autocomplete: (context: CompletionContext) => suggest(context, path, files, above?.() ?? "") }),
+    typescriptLanguage.data.of({ autocomplete: (context: CompletionContext) => suggest(context, path, files, above?.() ?? "", describe) }),
   ];
 }
 
-/** What can follow a dot. For JavaScript's own things, only those that the glossary can explain. */
-const KNOWN = { list: ["length", "push", "includes", "forEach"], text: ["length", "includes", "slice", "toUpperCase", "toLowerCase"], console: ["log"] };
+/** What can follow a dot. For JavaScript's own things, only the most common ones. */
+const KNOWN: Record<"list" | "text" | "console", Record<string, string>> = {
+  list: {
+    length: "How many values the array has.",
+    push: "Adds a value at the end of the array.",
+    includes: "Whether the array has this value: true or false.",
+    forEach: "Calls a function for each value, one after the other.",
+  },
+  text: {
+    length: "How many characters the string has.",
+    includes: "Whether this text is somewhere in the string: true or false.",
+    slice: "A new string with a part of this one. It ends just before the second position.",
+    toUpperCase: "A new string, all in capital letters.",
+    toLowerCase: "A new string, all in small letters.",
+  },
+  console: { log: "Prints values on a line in the console." },
+};
 
-function suggest(context: CompletionContext, path: string, files: () => CodeFile[], above: string): CompletionResult | null {
+function suggest(context: CompletionContext, path: string, files: () => CodeFile[], above: string, describe?: NameToolsOptions["describe"]): CompletionResult | null {
   const typed = context.matchBefore(/\.[\w$]*/);
   if (!typed) return null;
   const now = files().map((file) => (file.path === path ? { path, source: above + context.state.doc.toString() } : file));
@@ -159,6 +175,6 @@ function suggest(context: CompletionContext, path: string, files: () => CodeFile
   if (!shape) return null;
   const options: Completion[] = shape.kind === "object"
     ? shape.members.map(({ name, type }) => ({ label: name, type: "property", detail: type }))
-    : KNOWN[shape.kind].map((name) => ({ label: name, type: name === "length" ? "property" : "method", info: glossary[`.${name}`]!.what.replace(/[`*]/g, "") }));
+    : Object.entries(KNOWN[shape.kind]).map(([name, what]) => ({ label: name, type: name === "length" ? "property" : "method", info: describe?.(name) ?? what }));
   return { from: typed.from + 1, options, validFor: /^[\w$]*$/ };
 }

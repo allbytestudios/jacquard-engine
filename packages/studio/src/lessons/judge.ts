@@ -1,7 +1,5 @@
 import type { ChangeTask, ChoiceTask, PredictTask, ProgramCheck, ProgramUse, TypeCheck } from "@jacquard-engine/lessons";
-import { isSame } from "../checks/run";
-import { describe } from "../debug/recorder";
-import type { TypeReport } from "../types/check";
+import { describe, isSame, type TypeReport } from "@jacquard-engine/studio/src/tools";
 import type { ProgramResult } from "./program";
 
 /** How one check went, in words that can be shown. */

@@ -1,5 +1,5 @@
 import type { ProgressStore, TopicRecord } from "./progress";
-import { openRecords, type Records } from "./records";
+import { openRecords, type Records } from "@jacquard-engine/studio/src/tools";
 
 /** Someone who uses this browser. A name to tell people apart, not a login: anyone here can choose it. */
 export interface Person {

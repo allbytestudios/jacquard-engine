@@ -1,6 +1,6 @@
 import { gameSources } from "@jacquard-engine/games/sources";
 import { describe, expect, it } from "vitest";
-import { explainError, redLine } from "./lessons/errors";
+import { explainError, redLine } from "./errors";
 import { findName, shapeBefore, type CodeFile } from "./names";
 
 const one = (source: string): CodeFile[] => [{ path: "a.ts", source }];

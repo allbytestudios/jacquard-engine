@@ -2,10 +2,11 @@ import { course, lessons, projects, stepNames, topicsOf, type Book, type Lesson,
 import {
   BookOpen, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, CircleQuestionMark, FileCode, Folder, FolderOpen, Gamepad2, Lightbulb, Lock, PanelLeft, Play, RotateCcw, Save, Square, X,
 } from "lucide";
-import { button, clearedSign, element, icon } from "../ui";
+import { button, clearedSign, element, icon } from "@jacquard-engine/studio/src/parts";
 import { addBlocks, addStep, addTask, addText, type Cell, type CellHost } from "./cells";
 import { mountTable, type Table } from "./play";
 import { explainIds, type LessonProgress, type StepName } from "./progress";
+import "./lessons.css";
 
 export interface NotebookOptions {
   /** Whose progress and programs to show and keep. */

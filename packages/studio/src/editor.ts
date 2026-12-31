@@ -7,7 +7,7 @@ import { Decoration, EditorView, gutter, GutterMarker, hoverTooltip, keymap, typ
 import type { SourceFile } from "@jacquard-engine/games/sources";
 import { basicSetup } from "codemirror";
 import type { Place } from "./guide/explain";
-import { redLine } from "./lessons/errors";
+import { redLine } from "./errors";
 import { nameTools } from "./name-tools";
 
 export interface EditorEvents {

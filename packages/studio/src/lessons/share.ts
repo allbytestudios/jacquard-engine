@@ -1,4 +1,4 @@
-import { changedNames, freeNames, madeNames } from "../names";
+import { changedNames, freeNames, madeNames } from "@jacquard-engine/studio/src/tools";
 
 /**
  * Programs in one part of a lesson can use variables from the ones above, as in Jupyter. Nothing stays in memory,

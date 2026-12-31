@@ -4,18 +4,15 @@ import { forEachDiagnostic, setDiagnostics, type Diagnostic } from "@codemirror/
 import { EditorState, Prec } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap } from "@codemirror/view";
-import type { GlossaryEntry } from "@jacquard-engine/lessons";
+import { glossary, type GlossaryEntry } from "@jacquard-engine/lessons";
 import { basicSetup } from "codemirror";
 import { BookOpen, CircleQuestionMark, X } from "lucide";
-import { createPopup, type Spot } from "../guide/popup";
-import { nameTools } from "../name-tools";
-import { placeOfName } from "../names";
-import { button, element } from "../ui";
+import { button, createPopup, element, nameTools, type Spot } from "@jacquard-engine/studio/src/parts";
+import { explainTypeError, placeOfName, redLine, type TypeProblem } from "@jacquard-engine/studio/src/tools";
 import { explainAll, explainAt, type Explained } from "./explain";
-import { explainTypeError, redLine } from "./errors";
 import { read } from "./read";
-import type { TypeProblem } from "../types/check";
 import { rich } from "./rich";
+import "./lessons.css";
 
 /** A program above, or code that comes with a game and isn't shown. */
 export type ProgramAbove = Pick<CodeBox, "code"> & Partial<Pick<CodeBox, "select">>;
@@ -124,6 +121,7 @@ export function mountCodeBox(parent: HTMLElement, options: CodeBoxOptions): Code
           path: "program.ts",
           files: () => [{ path: "program.ts", source: view.state.doc.toString() }],
           goTo: ({ from, to }) => select(from, to),
+          describe: (name) => glossary[`.${name}`]?.what.replace(/[`*]/g, ""),
           above: () => above().map((box) => `${box.code}\n`).join(""),
           goAbove(name) {
             for (const box of above().reverse()) {

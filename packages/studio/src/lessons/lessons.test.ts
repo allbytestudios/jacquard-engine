@@ -1,7 +1,7 @@
 import { course, drafts, glossary, lessons, programming101, projects, revisions, showDrafts, stepNames, topicsOf, type PredictTask, type ProgramCheck, type Task, type WriteTask } from "@jacquard-engine/lessons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Device, NOBODY } from "./device";
-import { explainError } from "./errors";
+import { explainError, keys, memoryRecords } from "@jacquard-engine/studio/src/tools";
 import { explainAll, explainAt } from "./explain";
 import { judgeChange, judgePrediction, judgeProgram, writePrediction } from "./judge";
 import { waiting } from "./play";
@@ -9,7 +9,6 @@ import { gameAbove } from "./tables";
 import { openPreview } from "./preview";
 import { parseProgramResult, prepare, type ProgramResult } from "./program";
 import { explainIds, LessonProgress, type TopicRecord } from "./progress";
-import { memoryRecords } from "./records";
 import { neededPrograms } from "./share";
 import { lockedBy } from "./unlock";
 import { vary } from "./vary";
@@ -685,5 +684,13 @@ describe("explaining a program", () => {
   it("still works while the code has mistakes", () => {
     expect(explainAt("const a = [1, 2;\nfor (", 0)!.title).toBe("const");
     expect(explainAll("")).toEqual([]);
+  });
+});
+
+describe("shortcuts in the first lessons", () => {
+  it("leave nothing for Windows on a Mac", () => {
+    const all = keys(JSON.stringify([lessons.E1, lessons.E2]), true);
+    expect(all).toContain("Cmd+Z");
+    expect(all.match(/Ctrl(?!\+Space)/g)).toBeNull();
   });
 });

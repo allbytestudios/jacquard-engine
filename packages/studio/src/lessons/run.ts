@@ -1,7 +1,5 @@
 import type { ChangeTask, ChoiceTask, Plain, PredictTask, ProgramCheck, TypeCheck, WriteTask } from "@jacquard-engine/lessons";
-import { runScripts } from "../checks/frame";
-import type { TypeProblem } from "../types/check";
-import { findTypeErrors } from "../types/client";
+import { findTypeErrors, runScripts, type TypeProblem } from "@jacquard-engine/studio/src/tools";
 import { judgeChange, judgeChoice, judgePrediction, judgeProgram, judgeTypes, linesToTry, writePrediction, type CheckOutcome } from "./judge";
 import { parseProgramResult, prepare, type Problem, type ProgramResult } from "./program";
 import { read } from "./read";

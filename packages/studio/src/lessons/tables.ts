@@ -2,7 +2,7 @@
 // The released Rock, paper, scissors works in an older way, and goes when the new one is released: there, the program is the whole game and calls the game's functions.
 import type { Picks, Plain } from "@jacquard-engine/lessons";
 import { Hand, HandFist, Scissors } from "lucide";
-import { element, icon } from "../ui";
+import { element, icon } from "@jacquard-engine/studio/src/parts";
 
 /**
  * The game's own functions as a program that goes above the learner's, with fixed picks. So a check never depends on chance.

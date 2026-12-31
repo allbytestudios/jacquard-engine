@@ -1,7 +1,7 @@
 import { typescriptLanguage } from "@codemirror/lang-javascript";
 import { glossary, type GlossaryEntry } from "@jacquard-engine/lessons";
 import type { SyntaxNode } from "@lezer/common";
-import { madeNames } from "../names";
+import { madeNames } from "@jacquard-engine/studio/src/tools";
 
 export interface Explained extends GlossaryEntry {
   /** Where it stands in the code. */

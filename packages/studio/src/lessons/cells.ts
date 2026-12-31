@@ -1,10 +1,9 @@
 import type { Block, ChoiceTask, GlossaryEntry, Lesson, PredictTask, Project, ProjectStep, Task, TypeCheck, WriteTask } from "@jacquard-engine/lessons";
-import { element } from "../ui";
+import { element } from "@jacquard-engine/studio/src/parts";
 import { mountCodeBox, type CodeBox, type ProgramAbove } from "./code-box";
 import { changeId, explainIds, type LessonProgress } from "./progress";
-import { explainError, explainTypeError } from "./errors";
+import { explainError, explainTypeError, type TypeProblem } from "@jacquard-engine/studio/src/tools";
 import { gameAbove } from "./tables";
-import type { TypeProblem } from "../types/check";
 import { rich } from "./rich";
 import type { ProgramResult } from "./program";
 import { checkChange, checkChoice, checkPrediction, checkProgram, checkTypes, runProgram, type TaskResult } from "./run";
