@@ -13,6 +13,7 @@ interface Exports {
   addAnimation(sheet: number, mirrored: number, repeat: number): number;
   addFrame(animation: number, cell: number, seconds: number): void;
   play(node: number, animation: number): void;
+  showFrame(node: number, frame: number): void;
   move(character: number, dx: number, dy: number): void;
   begin(root: number): void;
   finish(root: number, dt: number): void;
@@ -82,6 +83,11 @@ export class Core {
 
   play(node: number, animation: number): void {
     this.wasm.play(node, animation);
+  }
+
+  /** Goes to the start of a frame of the animation. */
+  showFrame(node: number, frame: number): void {
+    this.wasm.showFrame(node, frame);
   }
 
   /** Moves a character by a distance in the world. It stops at solids and slides along them. */

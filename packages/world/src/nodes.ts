@@ -172,6 +172,10 @@ export class AnimatedSprite extends Sprite<{ end: string }> {
     this.setNumber(Num.speed, value);
   }
 
+  /** Which frame it shows, counted from 0. On the way back of a back-and-forth it counts on. Set it to go to the start of a frame. */
+  get frame(): number { return this.int(Int.frame); }
+  set frame(value) { if (!this.removed) this.world.core.showFrame(this.id, value); }
+
   /** Starts an animation. One that is already playing goes on, so this can be called in every update. */
   play(name: string): void {
     if (name === this.current && this.playing) return;

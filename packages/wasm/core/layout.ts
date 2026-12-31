@@ -24,6 +24,8 @@ export enum Int {
   parent, first, last, before, after,
   /** What a sprite shows: a sheet, one cell of it, and the animation that picks the cell, or -1. */
   sheet, cell, animation,
+  /** Which frame of the animation is showing, counted from 0. On the way back of a back-and-forth it counts on. */
+  frame,
   /** The corners of an outline: the first one in the table of points, and how many. */
   points, count,
   /** The layers something is in, and the layers it blocks on or notices. One bit for each layer. */

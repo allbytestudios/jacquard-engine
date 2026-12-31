@@ -1,5 +1,6 @@
 // Lets PixiJS run without generating code at runtime, so host pages can forbid `unsafe-eval`.
 import "pixi.js/unsafe-eval";
+import { cellBox, cellSize, type Grid } from "@jacquard-engine/core";
 import { Application, Container, Graphics, Rectangle, Sprite, Text, Texture } from "pixi.js";
 
 /** Something on screen. `x` and `y` are its center. */
@@ -24,18 +25,14 @@ export interface Line {
 }
 
 /** A picture with a grid of cells, all of the same size. */
-export interface Sheet {
+export interface Sheet extends Grid {
   picture: HTMLCanvasElement;
-  /** How many cells are next to each other and below each other. Default 1. */
-  columns?: number;
-  rows?: number;
-  /** Pixels around all cells, and between them. Default 0. */
-  margin?: number;
-  gap?: number;
   /** The point of a cell that is put at `x` and `y`, from its top left corner. Default is the middle. */
   feet?: [number, number];
   /** How many times larger the picture was loaded than its own size. All other numbers here are in its own size. Default 1. */
   detail?: number;
+  /** Whether enlarged pixels flow into each other. Default is the opposite of the renderer's `pixelArt`. */
+  smooth?: boolean;
 }
 
 /** A part of the game world with a camera. */
@@ -91,14 +88,14 @@ export async function createRenderer(options: RendererOptions): Promise<Renderer
     return texture;
   }
 
-  function cellsOf({ picture, columns = 1, rows = 1, margin = 0, gap = 0, feet, detail = 1 }: Sheet) {
+  function cellsOf({ picture, feet, detail = 1, smooth, ...grid }: Sheet) {
     const { source } = textureOf(picture);
-    const width = (source.width / detail - margin * 2 - gap * (columns - 1)) / columns;
-    const height = (source.height / detail - margin * 2 - gap * (rows - 1)) / rows;
-    const cells = Array.from({ length: columns * rows }, (_, i) => {
-      const x = margin + (i % columns) * (width + gap);
-      const y = margin + Math.floor(i / columns) * (height + gap);
-      return new Texture({ source, frame: new Rectangle(x * detail, y * detail, width * detail, height * detail) });
+    if (smooth !== undefined) source.scaleMode = smooth ? "linear" : "nearest";
+    const size = { width: source.width / detail, height: source.height / detail };
+    const { width, height } = cellSize(size, grid);
+    const cells = Array.from({ length: (grid.columns ?? 1) * (grid.rows ?? 1) }, (_, i) => {
+      const box = cellBox(size, grid, i);
+      return new Texture({ source, frame: new Rectangle(box.x * detail, box.y * detail, box.width * detail, box.height * detail) });
     });
     cutOut.push(...cells);
     return { cells, detail, anchorX: feet ? feet[0] / width : 0.5, anchorY: feet ? feet[1] / height : 0.5 };

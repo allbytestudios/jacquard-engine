@@ -1279,6 +1279,134 @@ async function teachesLists() {
   await page.close();
 }
 
+/** A sheet is imported, cut, animated and walked with, without writing code. */
+async function animatesASheet() {
+  const { page, errors, shot, press } = await open({ wasm: true });
+  await page.goto("http://localhost:4173/#editor");
+  const field = (name) => page.getByRole("spinbutton", { name, exact: true });
+  const message = page.locator(".jq-message");
+  const frames = page.locator(".jq-frame");
+  const saved = () => page.evaluate(() => new Promise((resolve) => {
+    const opening = indexedDB.open("jacquard");
+    opening.onsuccess = () => {
+      const reading = opening.result.transaction("records").objectStore("records").get("editor/project");
+      reading.onsuccess = () => { opening.result.close(); resolve(JSON.parse(reading.result)); };
+    };
+  }));
+  await page.getByText("Drop a picture here").waitFor();
+
+  // Three rows of four people, 24 by 32 pixels each: down, up and right. The last place of the last row is empty.
+  const png = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 96, height: 96 }), draw = canvas.getContext("2d");
+    for (let i = 0; i < 11; i++) {
+      const x = (i % 4) * 24, y = Math.floor(i / 4) * 32, swing = [0, 2, 0, -2][i % 4];
+      const box = (color, ...at) => { draw.fillStyle = color; draw.fillRect(x + at[0], y + at[1], at[2], at[3]); };
+      box("#2b3a55", 8 + swing, 22, 3, 8);
+      box("#35476a", 13 - swing, 22, 3, 8);
+      box("#c8553d", 7, 12, 10, 11);
+      box("#f0c9a0", 7, 3, 10, 9);
+      if (i < 4) { box("#222222", 9, 7, 1, 1); box("#222222", 14, 7, 1, 1); }
+      if (i >= 8) box("#222222", 15, 7, 1, 1);
+    }
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByLabel("Pictures to import").setInputFiles([
+    { name: "hero.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") }, { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") }]);
+  await message.getByText("notes.txt: It has to be a PNG, JPEG or WebP.").waitFor();
+  const cut = async () => Promise.all(["Columns", "Rows", "Frame width", "Frame height", "Feet, from the left", "Feet, from the top"].map((name) => field(name).inputValue()));
+  assert.deepEqual(await cut(), ["4", "3", "24", "32", "12", "30"], "the first guess");
+  await shot("editor-sheet");
+
+  // Typing another number and the old one again is one step to undo, and warns while it doesn't fit.
+  await field("Columns").fill("5");
+  await page.getByText("A frame is 19.20 pixels wide.").waitFor();
+  await field("Columns").fill("4");
+  await field("Columns").press("Tab");
+  await page.locator(".jq-sheet-canvas").click({ position: { x: 5, y: 5 } });
+  assert.notEqual(await field("Feet, from the top").inputValue(), "30", "a click moves the feet");
+  await page.keyboard.press("Control+z");
+  assert.equal(await field("Feet, from the top").inputValue(), "30");
+
+  // An animation from the sheet has every frame that isn't empty.
+  await press("New animation");
+  assert.equal(await frames.count(), 11);
+  await page.waitForFunction(() => document.querySelector(".jq-frame[data-now]") !== document.querySelector(".jq-frame"));
+  await press("Pause");
+  await press("Delete animation");
+
+  // Eight directions from three rows.
+  await page.getByRole("button", { name: "hero", exact: true }).first().click();
+  await press("Eight directions");
+  await page.getByText("Say which row shows which direction.").waitFor();
+  await shot("editor-directions");
+  await press("Make the animations");
+  await message.getByText("All eight directions are there.").waitFor();
+  assert.equal(await page.locator(".jq-inside").count(), 8);
+  let { animations: { hero } } = await saved();
+  assert.deepEqual(hero["walk-left"], { sheet: "hero", frames: [8, 9, 10], mirrored: true, framesPerSecond: 8 });
+  assert.deepEqual(hero["walk-upRight"].frames, [8, 9, 10]);
+
+  // Frame by frame: a time of its own, a frame picked from the sheet, and another order.
+  await frames.nth(1).click();
+  assert.equal(await page.getByRole("button", { name: "Play", exact: true }).count(), 1, "choosing a frame pauses");
+  await field("Its own time (ms)").fill("400");
+  await page.getByRole("button", { name: "Frame 1, picture 1, 400 ms" }).waitFor();
+  await press("Move frame earlier");
+  await page.locator(".jq-picker canvas").focus();
+  for (const key of ["ArrowRight", "ArrowDown", "Enter"]) await page.keyboard.press(key);
+  assert.equal(await frames.count(), 5);
+  assert.deepEqual((await saved()).animations.hero["walk-down"].frames, [{ cell: 1, seconds: 0.4 }, 0, 2, 3, 5]);
+  await page.keyboard.press("Control+z");
+  assert.equal(await frames.count(), 4);
+  await press("Next frame");
+  await page.getByText("Frame 1 of 0 to 3").waitFor();
+  await field("Frames per second").fill("10");
+  await field("Frames per second").press("Tab");
+  await press("Same timing for all directions");
+  ({ animations: { hero } } = await saved());
+  assert.deepEqual([hero["walk-up"].framesPerSecond, hero["walk-up"].frames], [10, [{ cell: 4, seconds: 0.4 }, 5, 6, 7]]);
+  assert.deepEqual([hero["walk-left"].framesPerSecond, hero["walk-left"].frames], [10, [8, 9, 10]]);
+
+  // The floor moves along, and the timing fits the length of a round.
+  await page.getByText("Moving floor", { exact: true }).click();
+  await field("Distance in one round").fill("35");
+  await field("Distance in one round").press("Tab");
+  await page.getByText("4 frames, 0.35 seconds.").waitFor();
+  await press("Play");
+  await shot("editor-animation");
+
+  // Walking around happens in the engine.
+  await press("Walk around");
+  const game = page.locator(".jq-walk canvas");
+  await settled(game);
+  const still = (await game.screenshot()).toString("base64");
+  await page.keyboard.down("ArrowRight");
+  await page.waitForTimeout(500);
+  await shot("editor-walk");
+  await page.keyboard.up("ArrowRight");
+  assert.notEqual((await game.screenshot()).toString("base64"), still, "the character walked");
+  await page.keyboard.press("Escape");
+  await game.waitFor({ state: "detached" });
+
+  // Everything is still there after opening the page again, and a copy can be opened as a project.
+  const before = await saved();
+  await page.reload();
+  await page.locator(".jq-inside").first().waitFor();
+  const download = page.waitForEvent("download");
+  await press("Save a copy");
+  const copy = await readFile(await (await download).path(), "utf8");
+  assert.deepEqual(JSON.parse(copy), before);
+  await press("New");
+  await press("Continue");
+  await page.getByText("Drop a picture here").waitFor();
+  await page.getByLabel("Project to open").setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from(copy.replace('"rows": 3', '"rows": "3"')) });
+  await message.getByText('broken.json: sheet hero, rows: expected a number, not "3"').waitFor();
+  await page.getByLabel("Project to open").setInputFiles({ name: "copy.json", mimeType: "application/json", buffer: Buffer.from(copy) });
+  await page.locator(".jq-inside").first().waitFor();
+  assert.deepEqual(await saved(), before);
+  assert.deepEqual(errors, []);
+}
+
 async function walksInARoom() {
   const { page, errors, shot } = await open({ wasm: true });
   await page.goto("http://localhost:4173/#room");
@@ -1331,7 +1459,7 @@ async function walksInARoom() {
 
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

@@ -41,6 +41,15 @@ export function play(node: i32, animation: i32): void {
   show(node);
 }
 
+/** Goes to the start of a frame. A playing animation goes on from there. */
+export function showFrame(node: i32, frame: i32): void {
+  if (int(node, Int.animation) < 0) return;
+  const ends = animations[int(node, Int.animation)].ends;
+  const to = max(0, min(frame, ends.length - 1));
+  setNum(node, Num.seconds, to > 0 ? ends[to - 1] : 0);
+  show(node);
+}
+
 export function animate(dt: f64): void {
   for (let node = 0; node < used; node++) {
     if (int(node, Int.kind) != Kind.AnimatedSprite || !has(node, Flag.playing) || int(node, Int.animation) < 0) continue;
@@ -68,4 +77,5 @@ function show(node: i32): void {
   while (frame < cells.length - 1 && ends[frame] <= seconds) frame++;
   setInt(node, Int.sheet, animation.sheet);
   setInt(node, Int.cell, cells[frame]);
+  setInt(node, Int.frame, frame);
 }

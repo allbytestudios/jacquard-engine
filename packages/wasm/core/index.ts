@@ -7,7 +7,7 @@ import { attach as attachNode, detach as detachNode, numbers, place, points, rel
 
 export { create, reserve } from "./nodes";
 export { move } from "./collide";
-export { addAnimation, addFrame, play } from "./animate";
+export { addAnimation, addFrame, play, showFrame } from "./animate";
 
 export function attach(node: i32, parent: i32, before: i32): void {
   attachNode(node, parent, before);

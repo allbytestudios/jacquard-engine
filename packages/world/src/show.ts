@@ -22,7 +22,8 @@ export interface GameOptions extends Omit<WorldOptions, "keys"> {
 /** Opens a game on a page and starts it. The keys work while the page has the focus. */
 export async function showGame(host: HTMLElement, { images, screen, label, keys: bindings = defaultKeys, ...options }: GameOptions): Promise<GameView> {
   // Pixel art is kept at its own size, so that its pixels can be enlarged without blurring them.
-  const detail = screen.pixelArt ? 1 : 2;
+  const sharp = new Set(Object.values(options.project.sheets).filter(({ smooth }) => !(smooth ?? !screen.pixelArt)).map(({ image }) => image));
+  const detail = (image: string) => (sharp.has(image) ? 1 : 2);
   const assets = await AssetLibrary.load({ images, sounds: {} }, detail);
   const keys = new KeyInput(window, bindings);
   let renderer;
@@ -36,7 +37,7 @@ export async function showGame(host: HTMLElement, { images, screen, label, keys:
     Object.assign(canvas.style, { display: "block", width: `${screen.width}px`, maxWidth: "100%", height: "auto" });
     const layer = renderer.layer(world.sheets.map((name) => {
       const { image, ...cut } = world.project.sheets[name]!;
-      return { ...cut, picture: assets.image(image), detail };
+      return { ...cut, picture: assets.image(image), detail: detail(image) };
     }));
     const drawn = renderer;
     const loop = new GameLoop({

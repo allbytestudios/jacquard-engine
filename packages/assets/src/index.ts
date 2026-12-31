@@ -14,12 +14,12 @@ export class AssetLibrary {
 
   private constructor(private readonly manifest: AssetManifest) {}
 
-  /** `scale` draws the pictures larger than their stated size, to stay sharp on high-density screens. */
-  static async load(manifest: AssetManifest, scale = 2): Promise<AssetLibrary> {
+  /** `scale` draws the pictures larger than their stated size, to stay sharp on high-density screens. It can differ for each picture. */
+  static async load(manifest: AssetManifest, scale: number | ((name: string) => number) = 2): Promise<AssetLibrary> {
     const library = new AssetLibrary(manifest);
     await Promise.all(
       Object.entries(manifest.images).map(async ([name, source]) => {
-        library.images.set(name, await decodeImage(name, source, scale));
+        library.images.set(name, await decodeImage(name, source, typeof scale === "number" ? scale : scale(name)));
       }),
     );
     return library;

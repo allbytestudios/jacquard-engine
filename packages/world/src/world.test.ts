@@ -240,6 +240,19 @@ describe("an animation", () => {
     expect(drawn(world)[0]![Draw.scaleX]).toBe(-1);
   });
 
+  it("knows which frame it shows, and goes to one", async () => {
+    const { body, cells, world } = await play({ framesPerSecond: 4, repeat: "back-and-forth" });
+    cells(4);
+    expect([body.frame, drawn(world)[0]![Draw.cell]]).toEqual([4, 2]);
+    body.playing = false;
+    body.frame = 5;
+    expect([body.frame, cells(2)]).toEqual([5, [1, 1]]);
+    body.frame = 99;
+    expect(body.frame).toBe(5);
+    body.playing = true;
+    expect(cells(2)).toEqual([0, 1]);
+  });
+
   it("shows each frame at its time at 60 updates a second, for an hour", async () => {
     const { world, body } = await play({ framesPerSecond: 6 });
     for (let i = 1; i <= 60 * 3600; i++) {

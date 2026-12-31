@@ -6,6 +6,7 @@
   "dependencies": {
     "@jacquard-engine/assets": "0.1.0",
     "@jacquard-engine/core": "0.1.0",
+    "@jacquard-engine/editor": "0.1.0",
     "@jacquard-engine/studio": "0.1.0",
     "@jacquard-engine/world": "0.1.0"
   }

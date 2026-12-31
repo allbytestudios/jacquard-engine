@@ -1,6 +1,6 @@
 # Design: nodes, scenes and the visual editor
 
-Status: DRAFT for the owner, 2026-12-30. Nothing here is built yet, except where it says so.
+Status: 2026-12-30. Steps A and B are built (section 5). The rest is a design.
 
 **The owner's direction:** everything happens in the browser: writing code, making the game and running it. Import a sprite sheet and say how many frames it
 has. See the animation and control its timing. Draw collision shapes at the size of the sprite, and over a background. Place backgrounds and assets, each
@@ -187,6 +187,14 @@ The browser changes some things:
 
 **Step A was built on 2026-12-30.** `packages/wasm/core/` is the core in AssemblyScript (13 KB), `packages/wasm` shares its memory, and `packages/world` has the nodes, scripts and files. The core
 matched the earlier TypeScript version in 300,000 random moves, and that version is gone. Backdrop, Sound, rotation and see-through nodes are not in it yet. PixiJS still draws, on the page and not in a worker.
+
+**Step B was built on 2026-12-30:** `packages/editor`, at `#editor` in the playground. Import pictures, cut them, mark the feet, make animations or all eight directions at once, time them, and walk around.
+- The preview is played by the engine's core, so it looks the same in a game. "Walk around" is the engine itself.
+- The first guess looks at the see-through parts of a picture. Sheets with frames of the same size that are imported together get the same feet.
+- When a sheet is cut into other columns, animations keep the same places of the picture.
+- A project is kept in the browser (IndexedDB) and saved as one JSON file with its pictures inside. Pictures from an address are refused, so a project can't call other sites.
+- Not yet: names on frames that a script can react to, colors to make see-through, two tabs at the same time (the last one to change something wins).
+- A site that shows the editor needs `'wasm-unsafe-eval'` in its policy, and `data:` for pictures.
 
 Measured in Node on the owner's computer, in milliseconds for one update of characters that each have a shape and an animation:
 

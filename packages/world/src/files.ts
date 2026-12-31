@@ -12,6 +12,8 @@ export interface SheetFile {
   gap?: number;
   /** The point of a cell that stands on the floor, in pixels from its top left corner. Default is the middle. */
   feet?: [number, number];
+  /** Whether enlarged pixels flow into each other. Default is what the game chose for its screen. */
+  smooth?: boolean;
 }
 
 export interface AnimationFile {

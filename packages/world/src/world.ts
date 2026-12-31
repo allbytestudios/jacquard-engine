@@ -188,10 +188,11 @@ export class World {
 }
 
 function checkSheet(file: SheetFile, where: string): void {
-  only(object(file, where), ["image", "columns", "rows", "margin", "gap", "feet"], where);
+  only(object(file, where), ["image", "columns", "rows", "margin", "gap", "feet", "smooth"], where);
   text(file.image, `${where}, image`);
   for (const key of ["columns", "rows"] as const) wholeNumber(file[key] ?? 1, `${where}, ${key}`, 1);
   for (const key of ["margin", "gap"] as const) wholeNumber(file[key] ?? 0, `${where}, ${key}`, 0);
+  if (file.smooth !== undefined) yesNo(file.smooth, `${where}, smooth`);
   if (file.feet !== undefined) {
     const [x, y] = list(file.feet, `${where}, feet`);
     number(x, `${where}, feet`);
