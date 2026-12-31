@@ -21,6 +21,7 @@ A 2D engine for games that are **made and played in the browser**. The core is W
 | `CHOICES.md` | How to decide between ways to do something, game UI, and where to start for each topic |
 | `AI.md` | What AI needs: commands, a game that can be read and played, handing over by scene |
 | `LAYERS.md` | **Engine, game, game interface, Autoplay:** how they stay apart, how input is confirmed, and how to tell which one is at fault. Read it before anything that reads or drives a game |
+| `NOTEBOOK.md` | The Jupyter-style notebook: what it's for, what it does and doesn't do, and the contract with projects that use it. The engine has no notebooks of its own, except dummy ones for tests |
 | `TRIGGERS.md` | Areas and events: the rules, all types of triggers, and what is missing |
 | `specs/` | What Godot and Estella do: 3,702 specs with sources. Look things up by number; don't read it from start to end |
 
@@ -36,6 +37,8 @@ and the example at `#room` and `#editor` in `apps/playground`.
 | Large rooms, camera that follows, changing rooms, doors as a starter script | Built |
 | Areas that notice other areas, capsules, `Walk.locked`, `Emitter.once`, leaves before enters | Built and tested, capsules in the editor included |
 | Finding a way (`Character.findWay`) | Built and tested. Slow in very large rooms, see below |
+| The clock (`GameLoop`): pause, single steps, slower and faster, going on out of sight, and how much time was lost | Built and tested |
+| Timers and chance that belong to the game (`Script.after`, `every`, `world.random`), recordings, and scripts that play a game (`PLAYING.md`) | Built and tested. There is no button for them in the editor yet |
 | Everything else | Not built. The owner said yes to the triggers and finding a way (2026-12-31), and decides about the rest |
 
 ## Proposed order of work
@@ -45,7 +48,7 @@ The owner hasn't approved this order yet.
 1. **Finish the triggers** (`TRIGGERS.md`): what was started is done and tested. Next is what is missing.
 2. **Fix the known problems** below.
 3. **Commands and one file for each scene** (`AI.md`, sections 2 and 7). The editor, AI and tests then use the same ones.
-4. **A game that can be read and played by a program** (`LAYERS.md`), with chance from a seed and without pictures.
+4. **A game that can be read and played by a program** (`LAYERS.md`). Chance from a seed, playing without pictures and recordings are built. Numbered actions with their moments and `walkTo` are not.
 5. **The connection over MCP,** then a first Autoplay.
 6. **Own scripts in the editor,** then backdrops, pictures loaded for each room, sound and rotation as nodes.
 7. **Measure game UI drawn both ways** (`CHOICES.md`) before building it.

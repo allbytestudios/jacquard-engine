@@ -1,0 +1,59 @@
+// Checks a whole notebook without a page: its form, and whether its solutions pass while the first code doesn't.
+import { compile } from "@jacquard-engine/studio/src/tools";
+import { readNotebook, type Mistake, type Notebook } from "./file";
+import { fileTestsOf, programsOf } from "./programs";
+import { runTest, type Runner, type TestResult } from "./run";
+import { isExpression, makesOnly } from "./script";
+import type { Case } from "./test-cell";
+
+export interface CheckedNotebook {
+  notebook?: Notebook;
+  mistakes: Mistake[];
+  /** What couldn't be checked, because the notebook alone doesn't have it. */
+  unchecked: Mistake[];
+}
+
+export async function checkNotebook(source: string, runner: Runner): Promise<CheckedNotebook> {
+  const { notebook, mistakes } = readNotebook(source);
+  if (!notebook) return { mistakes, unchecked: [] };
+  const wrong = (line: number, message: string) => void mistakes.push({ line, message });
+  const files = fileTestsOf(notebook);
+  for (const { test } of files) checkCode(test.cases, wrong);
+  const programs = programsOf(notebook);
+  for (const { tests } of programs) for (const { cases } of tests) checkCode(cases, wrong);
+  // With mistakes in the tests themselves, running them says nothing.
+  if (mistakes.length === 0) await Promise.all(programs.filter(({ tests }) => tests.length > 0).map(async ({ program, above, tests, solutions }) => {
+    const { types, bits } = notebook.about;
+    const seen = above.map(({ code }) => code);
+    const cases = tests.flatMap((test) => test.cases);
+    const [first, ...others] = await Promise.all([program, ...solutions].map(({ code }) => runTest(runner, code, cases, { above: seen, types, bits })));
+    others.forEach((result, i) => {
+      if (!result.passed) wrong(solutions[i]!.line, `This solution doesn't pass. ${why(result)}`);
+    });
+    if (solutions.length > 0 && first!.passed) wrong(program.line, "This program already passes its test, before anyone has changed it.");
+    if (solutions.length === 0 && !first!.passed) wrong(program.line, `This program doesn't pass its test, and there is no solution that shows how it can. ${why(first!)}`);
+  }));
+  return {
+    notebook, mistakes: mistakes.sort((a, b) => a.line - b.line),
+    unchecked: files.map(({ file, test }) => ({ line: test.line, message: `This test is for \`${file}\`, a file of the project.` })),
+  };
+}
+
+function why({ problem, cases }: TestResult): string {
+  if (problem) return `${problem.line ? `Line ${problem.line}: ` : ""}${problem.message}`;
+  const { name, detail } = cases.find(({ passed }) => !passed)!;
+  return `"${name}": ${detail}`;
+}
+
+/** The code inside the cases has to be what it should be, or it could change what is around it. */
+function checkCode(cases: Case[], wrong: (line: number, message: string) => void): void {
+  for (const step of cases.flatMap(({ steps }) => steps)) {
+    if (step.kind === "given" && !isExpression(step.value)) wrong(step.line, `This isn't a value: \`${step.value}\`.`);
+    if (step.kind === "is" && !isExpression(step.value)) wrong(step.line, `This isn't a value: \`${step.value}\`.`);
+    if (step.kind === "true" && !isExpression(step.question)) wrong(step.line, `This isn't a question that code can answer: \`${step.question}\`.`);
+    if (step.kind === "swap" && !makesOnly(step.code, step.name)) {
+      const result = compile(step.code);
+      wrong(step.line, "error" in result ? `The other version of \`${step.name}\` has a syntax error: ${result.error}` : `The other version has to make \`${step.name}\`, and nothing else.`);
+    }
+  }
+}

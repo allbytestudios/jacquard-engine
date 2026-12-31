@@ -56,11 +56,16 @@ function asJson(value: unknown): { json?: string } {
   }
 }
 
-/** Compares plain values, lists and objects by what they hold. */
+/** Compares plain values, lists, objects, maps and sets by what they hold. The order in a map or a set doesn't count. */
 export function isSame(a: unknown, b: unknown): boolean {
   if (a === b) return true; // so 0 and -0 are the same
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return Object.is(a, b);
   if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (a instanceof Map || b instanceof Map) {
+    return a instanceof Map && b instanceof Map && a.size === b.size && [...a].every(([key, value]) => b.has(key) && isSame(value, b.get(key)));
+  }
+  if (a instanceof Set || b instanceof Set) return a instanceof Set && b instanceof Set && a.size === b.size && [...a].every((value) => b.has(value));
+  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && Object.is(a.getTime(), b.getTime());
   // Not Object.keys for lists: gaps, as in `new Array(9)`, must not count as values.
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length

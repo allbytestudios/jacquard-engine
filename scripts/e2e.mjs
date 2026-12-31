@@ -1807,6 +1807,40 @@ async function buildsARoom() {
   assert.deepEqual(errors, []);
 }
 
+/** The clock, and a game played by hand that is played again exactly. */
+async function repeatsAGame() {
+  const { page, errors } = await open({ wasm: true });
+  await page.goto(`${SITE}/#room`);
+  await page.waitForFunction(() => window.room);
+  const steps = () => page.evaluate(() => window.room.world.steps);
+  for (const [keys, ms] of [[["KeyD"], 300], [["KeyS", "KeyA"], 500], [["KeyE"], 50], [["KeyW"], 250]]) {
+    for (const key of keys) await page.keyboard.down(key);
+    await page.waitForTimeout(ms);
+    for (const key of keys) await page.keyboard.up(key);
+  }
+  await page.waitForTimeout(100);
+  await page.evaluate(() => { window.room.loop.pause(); window.room.world.prepare({ do: "set", node: "things/player", values: { x: -110, y: -50 } }); });
+  const before = await steps();
+  await page.waitForTimeout(200);
+  assert.equal(await steps(), before, "stands still");
+  await page.evaluate(() => window.room.loop.stepOnce());
+  assert.equal(await steps(), before + 1);
+  await page.evaluate(() => { window.room.loop.speed = 3; window.room.loop.resume(); });
+  await page.keyboard.down("KeyW");
+  await page.waitForFunction(() => window.room.world.room === "yard");
+  await page.keyboard.up("KeyW");
+  await page.waitForTimeout(300);
+  const { now, played } = await page.evaluate(async () => {
+    window.room.loop.pause();
+    const { room, player: { worldPosition: player } } = window.room.world;
+    return { now: { room, player }, played: await window.room.again() };
+  });
+  assert.deepEqual([played.differs, played.room, played.player], [undefined, now.room, now.player]);
+  assert.ok(played.recording.entries.length > 10 && played.recording.marks.length > 1, "something was recorded");
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 async function walksInARoom() {
   const { page, errors, shot } = await open({ wasm: true });
   await page.goto(`${SITE}/#room`);
@@ -1846,10 +1880,12 @@ async function walksInARoom() {
     player.scripts[0].facing = "down";
   });
   await page.keyboard.press("KeyE");
+  await page.waitForTimeout(100); // a press belongs to the next step
   assert.deepEqual(await page.evaluate(() => window.room.reports), []);
   await hold(["KeyW"], 100);
   await page.keyboard.press("KeyE");
   await page.keyboard.press("KeyE");
+  await page.waitForTimeout(100);
   assert.deepEqual(await page.evaluate(() => window.room.reports.splice(0)), ["chest opened"]);
   await shot("room-chest");
 
@@ -1884,9 +1920,108 @@ async function walksInARoom() {
   await page.close();
 }
 
+/** A notebook with dummy content: every part, running, tests, what is kept, and that nothing in a file can do harm. */
+async function showsANotebook() {
+  const { page, errors, shot } = await open();
+  const events = () => page.evaluate(() => window.notebook.events.splice(0));
+  await page.goto(`${SITE}/#notebook`);
+  await page.getByRole("heading", { name: "A dummy notebook" }).waitFor();
+  const cell = (i) => page.locator(".nb-cell").nth(i);
+  const run = (i) => cell(i).getByRole("button", { name: "Run" }).click();
+  const write = async (i, text) => {
+    await cell(i).locator(".cm-content").click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.insertText(text);
+  };
+  assert.deepEqual(await events(), ["0/2"]);
+
+  // Text. HTML stays text, and only safe addresses are links.
+  const text = page.locator(".nb-page > p").nth(0);
+  assert.match(await text.innerText(), /Map<string, number> as code, and <b>HTML<\/b> that stays text/);
+  assert.equal(await page.locator(".nb-page a").count(), 1);
+  assert.equal(await page.locator(".nb-page b").count(), 0);
+  assert.match(await text.innerText(), /\[none\]\(javascript:alert\(1\)\)/);
+  assert.deepEqual(await page.locator(".nb-table td").allInnerTexts(), ["Value", "12", "a|b"]);
+  await page.getByRole("button", { name: "another notebook" }).click();
+  assert.deepEqual(await events(), ["open other.jnote two"]);
+  await page.getByRole("button", { name: "a title here" }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.startsWith("Double it")), true);
+
+  // A program brings along the one above, whatever was run before. A change above says that the result is old.
+  await run(1);
+  await cell(1).locator(".nb-output pre").getByText("3", { exact: true }).waitFor();
+  await write(0, "const numbers = [1];\nconsole.log(numbers);");
+  await cell(1).getByText("Something has changed since this ran").waitFor();
+  await page.keyboard.press("Shift+Enter");
+  await cell(0).locator(".nb-output pre").getByText("[1]").waitFor();
+  await page.keyboard.press("Control+Enter"); // Shift+Enter went on to the next program
+  await cell(1).locator(".nb-output pre").getByText("1", { exact: true }).waitFor();
+  assert.equal(await cell(1).getByText("Something has changed").isVisible(), false);
+  await cell(0).getByRole("button", { name: "Reset" }).click();
+  await cell(0).getByText("[1, 2, 3]").waitFor();
+
+  // "What's this?" uses the texts that the page brought, and leads to where there is more.
+  await cell(0).locator(".cm-content").getByText("const", { exact: true }).click();
+  await page.keyboard.press("F1");
+  await page.getByText("A dummy text about").waitFor();
+  await page.getByRole("button", { name: "Read more" }).click();
+  assert.deepEqual(await events(), ["open other.jnote two"]);
+
+  // An endless loop in a fold stops by hand, and by itself.
+  await page.getByText("More, with code in the title").click();
+  await run(2);
+  await cell(2).getByRole("button", { name: "Stop" }).click();
+  await cell(2).getByText("Stopped.").waitFor();
+  await run(2);
+  await cell(2).getByText("took too long").waitFor();
+
+  // A test: first it says what to do, then what is wrong, then that it is done.
+  await cell(3).getByText("What it should do:").waitFor();
+  await run(3);
+  await cell(3).getByText("result is 0, but it should be 8.").waitFor();
+  await shot("notebook-failing");
+  await write(3, "const start = 4;\nlet result = 8;");
+  await page.keyboard.press("Control+Enter");
+  await cell(3).getByText("1 of 2 work:").waitFor();
+  assert.deepEqual(await events(), []);
+  await write(3, "const start = 4;\nlet result = start * 2;");
+  await page.keyboard.press("Control+Enter");
+  await cell(3).getByText("It does everything it should:").waitFor();
+  assert.deepEqual(await events(), ["1/2"]);
+  await write(3, "let a = b.c;");
+  await page.keyboard.press("Control+Enter");
+  await cell(3).getByText("There's no variable named b here").waitFor();
+  await cell(3).getByText("JavaScript says: b is not defined").waitFor();
+
+  // A test for a file of the project, and one that doesn't count.
+  await cell(4).getByRole("button", { name: "Check" }).click();
+  await cell(4).getByText("It does everything it should:").waitFor();
+  await run(5);
+  await cell(5).getByText("It does everything it should:").waitFor();
+  await page.getByText("All 2 done").waitFor();
+  assert.deepEqual(await events(), ["2/2", "2/2"]);
+
+  // What was written and done is still there after a reload.
+  await page.reload();
+  await page.getByText("All 2 done").waitFor();
+  assert.equal(await cell(3).locator(".cm-content").innerText(), "let a = b.c;");
+  await shot("notebook");
+  await page.setViewportSize({ width: 375, height: 700 });
+  assert.equal(await page.evaluate(() => { const box = document.querySelector(".nb").parentElement.parentElement; return box.scrollWidth <= box.clientWidth; }), true);
+  await shot("notebook-narrow");
+
+  // Opened again and again without anything left behind.
+  await page.setInputFiles("input[type=file]", { name: "a.jnote", mimeType: "text/plain", buffer: Buffer.from("---\njnote: 1\nid: b\ntitle: Other\n---\n```js\n1\n```\n") });
+  await page.getByText("This file has mistakes").waitFor();
+  await page.getByText("Line 6: Blocks are marked").waitFor();
+  assert.deepEqual(await page.evaluate(() => [document.querySelectorAll(".nb").length, document.querySelectorAll("iframe").length]), [1, 0]);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 try {
   const wanted = process.argv.slice(2);
-  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, buildsGuessTheNumber, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet, shapesATable, buildsARoom]
+  const parts = [playsTheGame, switchesViews, opensFiles, runsEditedCode, debugs, teaches, explains, checksWhileTyping, showsTests, teachesFirstSteps, checksTypes, buildsAGame, buildsGuessTheWord, buildsGuessTheNumber, knowsAMac, teachesLists, worksInAHostPage, walksInARoom, animatesASheet, shapesATable, buildsARoom, showsANotebook, repeatsAGame]
     .filter(({ name }) => wanted.length === 0 || wanted.includes(name));
   assert.ok(parts.length > 0 && parts.length >= wanted.length, "no part with that name");
   // A few at a time, to go easy on memory.

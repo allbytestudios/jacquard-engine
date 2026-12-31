@@ -3,7 +3,7 @@ import { explainTypeError } from "@jacquard-engine/studio/src/tools";
 import { describe, expect, it } from "vitest";
 import libs from "@jacquard-engine/studio/src/generated/type-libs";
 import { judgeTypes, linesToTry } from "./judge";
-import { neededPrograms } from "./share";
+import { neededPrograms } from "@jacquard-engine/studio/src/tools";
 import { createTypeChecker } from "@jacquard-engine/studio/src/types/check";
 
 showDrafts();

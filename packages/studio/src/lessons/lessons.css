@@ -1,17 +1,5 @@
 /* The notebook of the lessons. It comes after the studio's own styles. */
 
-/* The editor in lessons. The page around it may be light, so it brings its own colours. */
-.jq-box { overflow: hidden; border: 1px solid var(--wa-color-surface-border); border-radius: 6px; background: var(--wa-color-surface-default); color: var(--wa-color-text-normal); font: 14px/1.4 var(--wa-font-family-body); text-align: left; }
-.jq-box .cm-editor { font-size: 15px; }
-.jq-box .cm-scroller { font-family: ui-monospace, Consolas, Menlo, monospace; }
-.jq-box svg { flex: none; vertical-align: -3px; }
-.jq-box-tools { display: flex; gap: 6px; padding: 6px; border-top: 1px solid var(--wa-color-surface-border); }
-.jq-box .jq-explain :is(h2, h3, p, code, pre) { color: inherit; text-align: left; }
-.jq-box .jq-explain pre { margin: 4px 0; padding: 8px 10px; border: 0; border-radius: 6px; background: var(--wa-color-surface-raised); font: 13px/1.5 ui-monospace, Consolas, Menlo, monospace; white-space: pre-wrap; }
-.jq-box-list { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 8px 0; padding: 0; list-style: none; }
-.jq-box-list li { margin: 0; }
-.jq-box-list .jq-link { padding: 2px 8px; border: 1px solid var(--wa-color-surface-border); font: 13px ui-monospace, Consolas, Menlo, monospace; }
-
 /* Lessons as a notebook */
 .jq-notebook { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; background: #1e222a; color: #d7dae0; font: 16px/1.6 var(--wa-font-family-body); text-align: left; --right: #5fd39a; --wrong: #ffb086; --line: #3a404c; }
 .jq-notebook [hidden] { display: none !important; }

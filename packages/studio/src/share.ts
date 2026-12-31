@@ -1,7 +1,7 @@
-import { changedNames, freeNames, madeNames } from "@jacquard-engine/studio/src/tools";
+import { changedNames, freeNames, madeNames } from "./names";
 
 /**
- * Programs in one part of a lesson can use variables from the ones above, as in Jupyter. Nothing stays in memory,
+ * Programs in one part of a notebook can use variables from the ones above, as in Jupyter. Nothing stays in memory,
  * though: every run starts clean, and brings along the programs above that it needs. So it never matters what was run
  * before, or how often. Gives those programs, in order.
  */

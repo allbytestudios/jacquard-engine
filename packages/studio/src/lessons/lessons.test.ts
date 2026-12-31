@@ -9,7 +9,7 @@ import { gameAbove } from "./tables";
 import { openPreview } from "./preview";
 import { parseProgramResult, prepare, type ProgramResult } from "./program";
 import { explainIds, LessonProgress, type TopicRecord } from "./progress";
-import { neededPrograms } from "./share";
+import { neededPrograms } from "@jacquard-engine/studio/src/tools";
 import { vary } from "./vary";
 
 /** What a visitor sees, before the drafts are added for the other tests. */

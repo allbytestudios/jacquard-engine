@@ -8,5 +8,6 @@ export { explainError, explainTypeError, redLine } from "./errors";
 export { keys } from "./keys";
 export { changedNames, freeNames, madeNames, placeOfName } from "./names";
 export { memoryRecords, openRecords, type Records } from "./records";
-export type { TypeProblem, TypeReport } from "./types/check";
+export type { TypeProblem, TypeReport, TypeRequest } from "./types/check";
+export { neededPrograms } from "./share";
 export { findTypeErrors } from "./types/client";

@@ -17,6 +17,7 @@
     "@codemirror/view": "^6.44.5",
     "@jacquard-engine/games": "0.1.0",
     "@jacquard-engine/lessons": "0.1.0",
+    "@jacquard-engine/notebook": "0.1.0",
     "@lezer/common": "^1.5.7",
     "@replit/codemirror-vim": "^6.4.0",
     "acorn": "^8.19.2",

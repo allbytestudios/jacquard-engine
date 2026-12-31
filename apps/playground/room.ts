@@ -1,6 +1,6 @@
 import type { AssetManifest } from "@jacquard-engine/assets";
 import { Door } from "@jacquard-engine/editor/src/starter/door";
-import { showGame, Walk, type GameView, type ProjectFile } from "@jacquard-engine/world";
+import { showGame, Walk, World, type GameView, type ProjectFile } from "@jacquard-engine/world";
 import chest from "./room/chest.json";
 import { Chest } from "./room/chest";
 import door from "./room/door.json";
@@ -49,14 +49,22 @@ const images: AssetManifest["images"] = {
 };
 const project = { ...files, scenes: { room, yard, player, table, chest, door } } as unknown as ProjectFile;
 
+const scripts = { Walk, Chest, Door };
+
 export async function mountRoom(host: HTMLElement): Promise<GameView> {
   const view = await showGame(host, {
-    project, images, start: "room", scripts: { Walk, Chest, Door }, screen: { width: 800, height: 600, background: "#0d1628" },
+    project, images, start: "room", scripts, screen: { width: 800, height: 600, background: "#0d1628" },
     label: "A room. Walk with the arrow keys or W, A, S and D. Use things with E.",
   });
   // For the browser checks.
   const reports: string[] = [];
   view.world.root.find("things/chest").script(Chest).on("opened", () => reports.push("chest opened"));
   view.world.on("room", (name) => reports.push(`in the ${name}`));
-  return Object.assign(window, { room: { ...view, reports } }).room;
+  /** Plays the game so far again, without pictures. */
+  const again = async () => {
+    const { recording } = view.world, world = await World.replay({ project, scripts }, recording);
+    while (world.replaying) world.update(0);
+    return { recording, differs: world.differs, room: world.room, player: world.player?.worldPosition };
+  };
+  return Object.assign(window, { room: { ...view, reports, again } }).room;
 }

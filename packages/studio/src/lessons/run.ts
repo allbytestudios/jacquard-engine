@@ -3,7 +3,7 @@ import { findTypeErrors, runScripts, type TypeProblem } from "@jacquard-engine/s
 import { judgeChange, judgeChoice, judgePrediction, judgeProgram, judgeTypes, linesToTry, writePrediction, type CheckOutcome } from "./judge";
 import { parseProgramResult, prepare, type Problem, type ProgramResult } from "./program";
 import { read } from "./read";
-import { neededPrograms } from "./share";
+import { neededPrograms } from "@jacquard-engine/studio/src/tools";
 import { vary } from "./vary";
 
 export interface TaskResult {

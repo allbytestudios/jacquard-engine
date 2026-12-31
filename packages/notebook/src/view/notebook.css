@@ -1,0 +1,63 @@
+/* A notebook. It fills the width it gets, and scrolls with the page or in its parent. */
+.nb { box-sizing: border-box; background: var(--nb-background, #1e222a); color: var(--nb-text, #d7dae0); font: 16px/1.6 var(--nb-font, system-ui, sans-serif); text-align: left; --nb-right: #5fd39a; --nb-wrong: #ffb086; --nb-line: #3a404c; --nb-raised: #282d37; --nb-quiet: #a5acba; --nb-code-font: ui-monospace, Consolas, Menlo, monospace; }
+.nb [hidden] { display: none !important; }
+.nb svg { flex: none; vertical-align: -3px; }
+.nb-page { box-sizing: border-box; max-width: var(--nb-width, 820px); margin: 0 auto; padding: 24px 20px 80px; }
+.nb :is(h1, h2, h3, h4) { margin: 1.6em 0 0.5em; color: inherit; line-height: 1.25; scroll-margin-top: 12px; }
+.nb h1 { margin-top: 0; font-size: 30px; }
+.nb h2 { padding-top: 0.6em; border-top: 1px solid var(--nb-line); font-size: 23px; }
+.nb h3 { font-size: 19px; }
+.nb h4 { font-size: 16px; }
+.nb :is(h2, h3, h4):focus { outline: none; }
+.nb :is(p, ul, ol) { margin: 0.7em 0; }
+.nb :is(p, li, td, th, summary) { overflow-wrap: anywhere; }
+.nb :is(p, li, td, th, h1, h2, h3, h4, summary) > code, .nb :is(strong, em, a, span) > code { padding: 1px 5px; border-radius: 4px; background: var(--nb-raised); color: inherit; font: 0.9em var(--nb-code-font); }
+.nb :is(a, .nb-link) { padding: 0; border: 0; background: none; color: #8ab8ff; font: inherit; text-decoration: underline; cursor: pointer; }
+.nb :is(a, button, summary, .nb-table):focus-visible { outline: 2px solid #8ab8ff; outline-offset: 2px; }
+.nb-goal, .nb-quiet { color: var(--nb-quiet); }
+.nb-progress { display: flex; align-items: center; gap: 12px; }
+.nb-progress progress { flex: 1; max-width: 260px; height: 8px; accent-color: var(--nb-right); }
+.nb-progress p { margin: 0; color: var(--nb-quiet); font-size: 14px; }
+.nb-optional, .nb-done { margin-left: 10px; font-size: 13px; font-weight: 600; vertical-align: 2px; }
+.nb-optional { color: var(--nb-quiet); font-weight: 400; }
+.nb-done { color: var(--nb-right); }
+.nb-done svg { margin-right: 4px; }
+
+.nb-table { max-width: 100%; margin: 0.9em 0; overflow-x: auto; }
+.nb-table table { border-collapse: collapse; }
+.nb-table :is(th, td) { min-width: 2.5em; padding: 5px 12px; border: 1px solid var(--nb-line); text-align: left; overflow-wrap: normal; }
+.nb-table th { background: var(--nb-raised); }
+
+.nb-fold { margin: 0.7em 0; border: 1px solid var(--nb-line); border-radius: 6px; }
+.nb-fold > summary { display: flex; align-items: baseline; gap: 6px; padding: 7px 12px; cursor: pointer; list-style: none; }
+.nb-fold > summary::-webkit-details-marker { display: none; }
+.nb-fold > summary svg { align-self: center; transition: rotate 0.15s; }
+.nb-fold[open] > summary svg { rotate: 90deg; }
+.nb-fold-inside { padding: 0 12px 10px; }
+.nb-fold-inside > :first-child { margin-top: 0.2em; }
+
+.nb-cell { margin: 1em 0; border: 1px solid var(--nb-line); border-radius: 8px; background: var(--nb-raised); }
+.nb-code .jq-box { border-width: 0 0 1px; border-radius: 7px 7px 0 0; }
+.nb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px; }
+.nb-file { color: var(--nb-quiet); font-size: 14px; }
+.nb-output:empty { display: none; }
+.nb-output { padding: 0 12px 4px; }
+.nb pre { margin: 0.4em 0; padding: 10px 12px; border: 0; border-radius: 6px; background: #16191f; color: inherit; font: 14px/1.5 var(--nb-code-font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nb-problem { padding-left: 10px; border-left: 3px solid var(--nb-wrong); }
+.nb-problem p { margin: 0.4em 0; }
+.nb-old { margin: 0 !important; padding: 0 12px 6px; color: #e5c07b; font-size: 14px; }
+.nb-test { padding: 8px 12px 10px; border-top: 1px solid var(--nb-line); }
+.nb-test-title { margin: 0 !important; font-weight: 600; font-size: 14px; }
+.nb-cases { margin: 4px 0 !important; padding: 0; list-style: none; }
+.nb-cases li { display: grid; grid-template-columns: 16px 1fr; gap: 0 8px; align-items: baseline; margin: 3px 0; }
+.nb-cases svg { align-self: center; }
+.nb-todo svg { color: var(--nb-quiet); }
+.nb-passed svg { color: var(--nb-right); }
+.nb-failed svg { color: var(--nb-wrong); }
+.nb-detail { grid-column: 2; color: var(--nb-wrong); font-size: 14px; }
+.nb-detail p { margin: 2px 0; }
+.nb-source summary { color: var(--nb-quiet); font-size: 13px; cursor: pointer; }
+.nb-mistakes { padding: 4px 16px 8px; border: 1px solid var(--nb-wrong); border-radius: 8px; }
+.nb-mistakes h2 { margin: 0.5em 0; padding: 0; border: 0; font-size: 17px; }
+@media (max-width: 500px) { .nb-page { padding: 16px 12px 60px; } .nb h1 { font-size: 25px; } }
+@media (prefers-reduced-motion: reduce) { .nb-fold > summary svg { transition: none; } }

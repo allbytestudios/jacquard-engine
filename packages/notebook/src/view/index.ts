@@ -1,0 +1,206 @@
+// Shows a notebook on a page. The one way in for a site: everything else in this folder can change at any time.
+import { element, icon } from "@jacquard-engine/studio/src/parts";
+import { findTypeErrors, neededPrograms } from "@jacquard-engine/studio/src/tools";
+import { ChevronRight, CircleCheck, TriangleAlert } from "lucide";
+import { readNotebook, type Fold, type Inside, type Notebook } from "../file";
+import { pageRunner } from "../page";
+import { read } from "../read";
+import type { Runner } from "../run";
+import { Session, type Item, type NotebookStore, type Progress } from "../session";
+import { createCell, type Cell } from "./cell";
+import { readInline } from "../markdown";
+import type { Words } from "../words";
+import { mountCodeBox, type CodeBox, type CodeBoxOptions } from "./code-box";
+import { inline, showText, type OpenLink } from "./markdown";
+import "./notebook.css";
+
+export { wordsFrom, type Explained, type Words, type WordTexts } from "../words";
+
+export interface NotebookOptions {
+  /** Where changes and progress are kept. Without it they are gone when the notebook closes. */
+  store?: NotebookStore;
+  /** A title to start at, by its name. */
+  at?: string;
+  /** Explains the words and signs in programs: `wordsFrom(texts)`. A `topic` such as `maps.jnote#total` opens with `onOpen`. */
+  words?: Words;
+  /** Gives the code of a file of the project, for tests that name one. Undefined when there is no such file. */
+  file?(path: string): string | undefined | Promise<string | undefined>;
+  /** Once at the start, and whenever a test passes for the first time. */
+  onProgress?(progress: Progress): void;
+  /** Someone followed a link to another notebook. Links to titles in this one work by themselves. */
+  onOpen?(file: string, name?: string): void;
+  /** What programs run in. For tests. */
+  runner?: Runner;
+}
+
+export interface NotebookView {
+  readonly node: HTMLElement;
+  /** Missing when the file couldn't be read. */
+  readonly notebook?: Notebook;
+  readonly progress: Progress;
+  /** Shows a title, by its name. Gives false when there is none with that name. */
+  goTo(name: string): boolean;
+  /** Runs every program from top to bottom. */
+  runAll(): Promise<void>;
+  /** Stops what runs. */
+  stop(): void;
+  destroy(): void;
+}
+
+/** Shows the text of a `.jnote` file inside `parent`. */
+export async function mountNotebook(parent: HTMLElement, source: string, options: NotebookOptions = {}): Promise<NotebookView> {
+  const { notebook, mistakes } = readNotebook(source);
+  const page = element("div", "nb-page");
+  const node = element("article", "nb wa-dark", page);
+  if (mistakes.length > 0) page.append(showMistakes(mistakes));
+  if (!notebook) {
+    parent.append(node);
+    return { node, progress: { passed: 0, total: 0, keys: [] }, goTo: () => false, runAll: async () => {}, stop() {}, destroy: () => node.remove() };
+  }
+
+  const session = await Session.open(notebook, options.store);
+  const runner = options.runner ?? pageRunner(node);
+  const { about } = notebook;
+  const cells = new Map<Item, Cell>();
+  const solutions: CodeBox[] = [];
+  const titles = new Map<string, HTMLElement>();
+  const signs: { items: Item[]; sign: HTMLElement }[] = [];
+
+  const openLink: OpenLink = ({ file, name }) => {
+    if (file !== undefined) options.onOpen?.(file, name);
+    else if (name !== undefined) goTo(name);
+  };
+
+  const placeOf = (topic: string) => {
+    const [link] = readInline(`[x](${topic})`);
+    return link?.kind === "open" && (link.file === undefined || options.onOpen) ? link : undefined;
+  };
+  const topics: Pick<CodeBoxOptions, "hasLesson" | "onTopic" | "topicLabel"> = {
+    topicLabel: "Read more",
+    hasLesson: (topic) => placeOf(topic) !== undefined,
+    onTopic: (topic) => openLink(placeOf(topic)!),
+  };
+
+  const count = element("p", "nb-count"), bar = element("progress");
+  bar.setAttribute("aria-label", "Tests that pass");
+  count.setAttribute("role", "status");
+  const head = element("header", "nb-head", element("h1", "", ...inline(about.title)), ...(about.goal ? [element("p", "nb-goal", ...inline(about.goal))] : []));
+  if (session.progress.total > 0) head.append(element("div", "nb-progress", bar, count));
+  page.append(head);
+
+  function showProgress(): void {
+    const { passed, total } = session.progress;
+    bar.max = Math.max(1, total);
+    bar.value = passed;
+    count.textContent = passed === total ? `All ${total} done` : `${passed} of ${total} done`;
+    for (const { items, sign } of signs) sign.hidden = !items.every((item) => session.hasPassed(item));
+  }
+
+  const byLine = new Map(session.items.map((item) => [item.line, item]));
+  const testsOf = new Map(session.items.map((item) => [item, [] as string[]]));
+  let now: Item | undefined; // the program that a test belongs to
+  const show = (part: Inside, place: HTMLElement): void => {
+    if (part.kind === "text") return place.append(...showText(part.markdown, openLink));
+    if (part.kind === "program" && part.solution) {
+      const box = element("div", "nb-solution");
+      place.append(box);
+      solutions.push(mountCodeBox(box, { code: part.code, label: "Solution", readOnly: true, bare: true, ...topics, above: () => now?.above.map((other) => cells.get(other)!.box!) ?? [], ...(options.words && { words: options.words }) }));
+      return;
+    }
+    if (part.kind === "test" && part.file === undefined) {
+      if (now) testsOf.get(now)!.push(part.source); // shown with its program, wherever it stands below it
+      return;
+    }
+    const item = byLine.get(part.line)!;
+    if (part.kind === "test") testsOf.get(item)!.push(part.source);
+    else now = item;
+    const cell = createCell(place, item, {
+      session, runner, topics, types: about.types, bits: about.bits,
+      ...(options.words && { words: options.words }), ...(options.file && { file: options.file }),
+      findTypes: async (code) => {
+        if ("error" in read(code, { bits: about.bits })) return undefined;
+        return (await findTypeErrors({ source: code, above: neededPrograms(code, session.aboveOf(item)) })).problems;
+      },
+      above: () => item.above.map((other) => cells.get(other)!.box!),
+      onChange() {
+        for (const other of session.dependingOn(item)) cells.get(other)?.markOld();
+      },
+      onPass() {
+        showProgress();
+        options.onProgress?.(session.progress);
+      },
+      onNext() {
+        const list = [...cells.values()];
+        list[list.indexOf(cell) + 1]?.focus();
+      },
+    });
+    cells.set(item, cell);
+  };
+  const showFold = (fold: Fold): void => {
+    const inside = element("div", "nb-fold-inside");
+    page.append(element("details", "nb-fold", element("summary", "", icon(ChevronRight), element("span", "", ...inline(fold.title))), inside));
+    for (const part of fold.parts) show(part, inside);
+  };
+
+  parent.append(node); // the editors measure themselves
+  let under: Item[] = [];
+  for (const part of notebook.parts) {
+    if (part.kind === "fold") showFold(part);
+    else if (part.kind !== "title") show(part, page);
+    else {
+      now = undefined;
+      const next = notebook.parts.slice(notebook.parts.indexOf(part) + 1).find(({ kind }) => kind === "title");
+      under = session.items.filter(({ line, cases }) => cases.length > 0 && line > part.line && line < (next?.line ?? Infinity));
+      const title = element(`h${part.level}` as "h2", "", ...inline(part.text));
+      title.tabIndex = -1;
+      if (part.optional) title.append(element("small", "nb-optional", "optional"));
+      if (under.length > 0) {
+        const sign = element("span", "nb-done", icon(CircleCheck), "Done");
+        title.append(sign);
+        signs.push({ items: under, sign });
+      }
+      if (part.name !== undefined) titles.set(part.name, title);
+      page.append(title);
+    }
+  }
+  for (const [item, cell] of cells) cell.showTest(testsOf.get(item)!.join("\n"));
+  showProgress();
+  options.onProgress?.(session.progress);
+
+  function goTo(name: string): boolean {
+    const title = titles.get(name);
+    title?.scrollIntoView({ block: "start" });
+    title?.focus({ preventScroll: true });
+    return title !== undefined;
+  }
+  if (options.at !== undefined) goTo(options.at);
+
+  let stopped = 0;
+  return {
+    node, notebook, goTo,
+    get progress() {
+      return session.progress;
+    },
+    async runAll() {
+      const before = stopped;
+      for (const cell of cells.values()) if (stopped === before) await cell.run();
+    },
+    stop() {
+      stopped++;
+      for (const cell of cells.values()) cell.stop();
+    },
+    destroy() {
+      stopped++;
+      for (const cell of cells.values()) cell.destroy();
+      for (const box of solutions) box.destroy();
+      node.remove();
+    },
+  };
+}
+
+function showMistakes(mistakes: { line: number; message: string }[]): HTMLElement {
+  const list = element("ul", "", ...mistakes.map(({ line, message }) => element("li", "", `Line ${line}: `, ...inline(message))));
+  const box = element("section", "nb-mistakes", element("h2", "", icon(TriangleAlert), " This file has mistakes"), list);
+  box.setAttribute("aria-label", "Mistakes in this file");
+  return box;
+}

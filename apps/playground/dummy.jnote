@@ -1,0 +1,84 @@
+---
+jnote: 1
+id: dummy
+title: A dummy notebook
+goal: Show every part of a notebook. It teaches nothing, and exists for trying things out and for tests.
+---
+
+## Text
+
+Some **bold**, some *italic*, `Map<string, number>` as code, and <b>HTML</b> that stays text. A link to [a page](https://example.com/), to [another notebook](other.jnote#two), to [a title here](#double), and [none](javascript:alert(1)).
+
+- One
+- Two
+
+| Position | 0 | 1 |
+|---|---|---|
+| Value | 12 | `a|b` |
+
+## Programs
+
+```ts
+const numbers = [1, 2, 3];
+console.log(numbers);
+```
+
+```ts
+console.log(numbers.length);
+```
+
+::: More, with `code` in the title
+Folded away.
+
+```ts
+let steps = 0;
+while (true) {
+  steps = steps + 1;
+}
+```
+:::
+
+## Tests
+
+### Double it {#double}
+
+```ts
+const start = 4;
+let result = 0;
+```
+
+```test
+4 becomes 8
+  expect result is 8
+it works for other numbers
+  given start = 10
+  expect result is 20
+```
+
+::: One way
+```ts solution
+const start = 4;
+let result = start * 2;
+```
+:::
+
+### A file {#file}
+
+```test rules/score.ts
+it starts at 0
+  expect score is 0
+```
+
+## Extra {optional}
+
+### Balance {#balance}
+
+```ts
+const wins = 52;
+const rate = wins / 100;
+```
+
+```test
+the player wins about half
+  expect rate > 0.45 && rate < 0.55
+```

@@ -3,7 +3,7 @@ import { parse, type Pattern } from "acorn";
 import { transform } from "sucrase";
 import program from "../generated/program";
 import { read } from "./read";
-import { neededPrograms } from "./share";
+import { neededPrograms } from "@jacquard-engine/studio/src/tools";
 
 export interface Problem {
   message: string;

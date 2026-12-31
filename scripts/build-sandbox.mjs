@@ -1,15 +1,18 @@
 // Bundles the code that runs inside the studio's sandboxed frames into strings, because those frames cannot load
 // files from the site they are on. Also bundles the type checker, which runs in a worker of the page and is only loaded
-// by lessons about types. Writes packages/studio/src/generated/.
+// by lessons about types. Writes packages/studio/src/generated/ and packages/notebook/src/generated/.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
-const outDir = "packages/studio/src/generated";
-await mkdir(outDir, { recursive: true });
+const outDir = "packages/studio/src/generated", notebookDir = "packages/notebook/src/generated";
+for (const dir of [outDir, notebookDir]) await mkdir(dir, { recursive: true });
 
-for (const [name, entry] of [["runner", "sandbox/runner.ts"], ["checker", "checks/worker.ts"], ["program", "lessons/worker.ts"]]) {
+for (const [file, entry] of [
+  [`${outDir}/runner`, "studio/src/sandbox/runner.ts"], [`${outDir}/checker`, "studio/src/checks/worker.ts"], [`${outDir}/program`, "studio/src/lessons/worker.ts"],
+  [`${notebookDir}/program`, "notebook/src/worker.ts"],
+]) {
   const result = await build({
-    entryPoints: [`packages/studio/src/${entry}`],
+    entryPoints: [`packages/${entry}`],
     bundle: true,
     minify: true,
     format: "iife",
@@ -18,7 +21,7 @@ for (const [name, entry] of [["runner", "sandbox/runner.ts"], ["checker", "check
   });
   // These sequences would end or confuse the inline <script> the code is placed in. They only occur in strings.
   const code = result.outputFiles[0].text.replace(/<(?=\/script|script|!--)/gi, "\\x3C");
-  await writeFile(`${outDir}/${name}.ts`, `export default ${JSON.stringify(code)};\n`);
+  await writeFile(`${file}.ts`, `export default ${JSON.stringify(code)};\n`);
 }
 
 // The files that describe JavaScript's own functions, with everything they refer to.
