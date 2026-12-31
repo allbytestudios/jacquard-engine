@@ -31,7 +31,7 @@ Every topic is vetted twice:
   be done in any order or skipped: "cleared" and "completed" only show what was covered. Completing the milestone after a
   group opens the groups that follow. This is for now, and easy to switch off (`lessons/unlock.ts` in the studio). A
   milestone locks what follows even before its game exists. What is locked still shows its title and what opens it.
-- **No AI** in the lessons or as a topic.
+- **No AI** in the lessons, and not as a topic in 101 and 201. Later, 203 covers reviewing code written by AI, and 407 building with language models (2026-12-31).
 - **Key reference:** MIT's [Software Construction](https://web.mit.edu/6.102/www/sp25/) course. We check our topics against
   its readings (section 3.5), and adapt or rewrite them as shorter, simpler lessons.
 - Cover core coding completely, coding design deeply, algorithms and the web lightly. List the rest.
@@ -104,7 +104,7 @@ below. Books are named like college courses: the hundreds are the level, the las
 | 3 Types and functions | T1 Types, T3, T4, T6; F1, F2, F4, F5 Writing test cases (was F5 and F6) | Guess the number |
 | 4 Interfaces and objects | O1 Maps, T2 Interfaces, F3 The shape of your data, T5; O2 Functions inside objects, B4 Many objects of one kind, O3 Keeping the inside private, O4 Testing from the outside | Battleship |
 | 5 Reading and debugging | R1 to R4 | A broken game to repair |
-| 6 Two larger games | Tic-tac-toe | Snake |
+| 6 Two larger games | D6 Making a copy (added 2026-12-31, because tic-tac-toe needs it; only how to copy, as references are taught in 201); Tic-tac-toe | Snake |
 
 - The steps of a lesson are called **Spec, Test cases, Development, Verify** (were Explain, Examples, Use it, Final test). A lesson opens with a short spec.
 - A milestone gives the spec as numbered requirements, then the steps, then a check of every requirement. The finished game isn't shown before that.
@@ -112,14 +112,15 @@ below. Books are named like college courses: the hundreds are the level, the las
   mean, what would others expect, how much space does it take.
 - **Programming 201** and up: advanced objects (abstract functions, inheritance, seams, stand-ins, table-driven tests, golden data sets lightly), design.
   Later: data analysis and data science, linting and coding with others (such as 202 or 203), compiled and interpreted languages in detail.
-- **Note for later: data analysis and machine learning design, probably a 300-level course** (the owner, 2026-12-30). Taught in a notebook in the style of Jupyter, as its own view next to the
+- **Note for later: data analysis and machine learning design, probably a 300-level course** (the owner, 2026-12-30; since 2026-12-31 two classes, 307 and 407). Taught in a notebook in the style of Jupyter, as its own view next to the
   code editor and the visual editor. Projects: balance the stats of a game (change a number, simulate many fights, read the chart) and analyse recordings of automatic playthroughs.
   Our lesson pages are already a notebook. Missing: charts and tables as results, reading a project's data and saving a value back, and running the game's own rules
   without pictures and with chance from a seed (`docs/engine/AI.md`, section 4). The notebook must use the game's own rules and its one file of stats, never a copy.
 - **Chapter 3 is written** (2026-12-30), in the preview: T1, T3, T4, T6, F1, F2, F4, F5 and Guess the number. T3 also teaches `type` for giving a union a name, so T2
   in chapter 4 only needs `interface`, and `type` for objects. Guess the number has five numbered requirements and four steps: read the guess, compare it, write
   test cases for that function, and decide the end. A guess is a number and not an object, unlike in the older plan below, because one value is enough.
-- Once chapter 4 is written: an inventory of all topics next to MIT's readings, before planning 201.
+- The inventory of all topics, next to MIT's courses and others, is in **`docs/TOPICS.md`** (2026-12-31): every class we could teach, and its key topics. The topics are proposed; decided are the
+  places of AI, Java (211), data analysis (307) and machine learning (407).
 
 **Topics for approval: 1.0.** Status is *proposed*, *approved*, *changed* or *rejected*, and only the owner changes it.
 

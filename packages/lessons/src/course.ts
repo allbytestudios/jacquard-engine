@@ -174,7 +174,10 @@ export const programming101: { title: string; about: string; chapters: Book[] } 
         ["R4", "Unfamiliar code"],
       ],
     }, ["broken-game", "A broken game to repair"]),
-    chapter(6, "Two larger games", { Games: [["tic-tac-toe", "Tic-tac-toe"]] }, ["snake", "Snake"]),
+    chapter(6, "Two larger games", {
+      Lessons: [["D6", "Making a copy"]],
+      Games: [["tic-tac-toe", "Tic-tac-toe"]],
+    }, ["snake", "Snake"]),
   ],
 };
 
