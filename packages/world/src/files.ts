@@ -1,5 +1,6 @@
 // The files of a project, as plain JSON. They come from people and from the editor, so everything is checked when it is read.
 import type { Point } from "@jacquard-engine/core";
+import type { TalkFile } from "./talk";
 
 /** A picture with one cell or a grid of them. */
 export interface SheetFile {
@@ -57,6 +58,8 @@ export interface ProjectFile {
   /** Sets of animations, usually one for each character. */
   animations?: Record<string, Record<string, AnimationFile>>;
   sounds?: Record<string, SoundFile>;
+  /** How conversations look and sound. */
+  talk?: TalkFile;
   scenes: Record<string, NodeFile>;
 }
 

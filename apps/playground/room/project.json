@@ -12,6 +12,11 @@
     "person": { "image": "person", "columns": 6, "rows": 6, "feet": [20, 50] }
   },
   "sounds": { "water": { "file": "water", "group": "surroundings", "volume": 0.4 } },
+  "talk": {
+    "color": "#2b2118", "frame": { "image": "frame", "edge": 12 },
+    "name": { "background": "#d8b98a" },
+    "choices": { "frame": { "image": "frame", "edge": 12 } }
+  },
   "animations": {
     "person": {
       "walk-down": { "sheet": "person", "frames": [0, 1, 2, 3, 4, 5], "framesPerSecond": 9 },

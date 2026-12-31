@@ -1,0 +1,8 @@
+{
+  "scripts": { "Neighbour": {} },
+  "children": [
+    { "kind": "Sprite", "name": "picture", "sheet": "person", "cell": 18 },
+    { "kind": "Solid", "children": [{ "kind": "Shape", "capsule": [20, 10] }] },
+    { "kind": "Area", "name": "reach", "children": [{ "kind": "Shape", "circle": 33 }] }
+  ]
+}

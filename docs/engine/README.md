@@ -23,6 +23,7 @@ A 2D engine for games that are **made and played in the browser**. The core is W
 | `LAYERS.md` | **Engine, game, game interface, Autoplay:** how they stay apart, how input is confirmed, and how to tell which one is at fault. Read it before anything that reads or drives a game |
 | `NOTEBOOK.md` | The Jupyter-style notebook: what it's for, what it does and doesn't do, and the contract with projects that use it. The engine has no notebooks of its own, except dummy ones for tests |
 | `LOOKS.md` | How things look, move over time and sound: turning, see-through, tints, backdrops, tweens, sounds, and pictures that load for each room |
+| `TALKING.md` | Conversations: lines, portraits, answers, how the box looks, and why it is HTML |
 | `TRIGGERS.md` | Areas and events: the rules, all types of triggers, and what is missing |
 | `specs/` | What Godot and Estella do: 3,702 specs with sources. Look things up by number; don't read it from start to end |
 
@@ -41,6 +42,7 @@ and the example at `#room` and `#editor` in `apps/playground`.
 | The clock (`GameLoop`): pause, single steps, slower and faster, going on out of sight, and how much time was lost | Built and tested |
 | Timers and chance that belong to the game (`Script.after`, `every`, `world.random`), recordings, and scripts that play a game (`PLAYING.md`) | Built and tested. There is no button for them in the editor yet |
 | Turned, see-through, stretched and tinted pictures, backdrops, changes over time (`Script.tween`), sounds and music, pictures loaded for each room (`LOOKS.md`) | Built and tested. The editor shows them, and has no fields for them yet |
+| Conversations with portraits and answers (`Script.talk`, `TALKING.md`) | Built and tested. The editor has no fields for their look yet |
 | Everything else | Not built. The owner said yes to the triggers and finding a way (2026-12-31), and decides about the rest |
 
 ## Proposed order of work
@@ -53,7 +55,7 @@ The owner hasn't approved this order yet.
 4. **A game that can be read and played by a program** (`LAYERS.md`). Chance from a seed, playing without pictures and recordings are built. Numbered actions with their moments and `walkTo` are not.
 5. **The connection over MCP,** then a first Autoplay.
 6. **Own scripts in the editor,** then fields for what `LOOKS.md` describes.
-7. **Measure game UI drawn both ways** (`CHOICES.md`) before building it.
+7. **Game UI.** For a conversation, HTML was measured and is faster (`TALKING.md`). An inventory still has to be measured (`CHOICES.md`).
 8. **Drawing from the core in batches, in a worker,** in place of PixiJS on the page. It was much faster in a test (`DESIGN.md`, section 1).
 
 ## Known problems

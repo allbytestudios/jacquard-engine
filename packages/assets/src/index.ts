@@ -59,9 +59,14 @@ export class AssetLibrary {
   }
 }
 
+/** An address that a page can show the picture from. */
+export function urlOf(source: ImageSource): string {
+  return "svg" in source ? `data:image/svg+xml,${encodeURIComponent(source.svg)}` : source.url;
+}
+
 async function decodeImage(name: string, source: ImageSource, scale: number): Promise<HTMLCanvasElement> {
   const image = new Image();
-  image.src = "svg" in source ? `data:image/svg+xml,${encodeURIComponent(source.svg)}` : source.url;
+  image.src = urlOf(source);
   try {
     await image.decode();
   } catch (cause) {

@@ -26,6 +26,7 @@ Ask these in order. The first one that gives an answer decides.
 
 - What moves or changes in every frame, or belongs to the world (name tags, damage numbers, bars over characters): the WASM core, in the same drawing as the game.
 - Screens that mostly stand still (menus, dialogue, inventory): the engine makes HTML by itself. The browser only works when something changes, and no text layout has to be downloaded.
+- **Measured for a dialogue box on 2026-12-31:** HTML takes about half the script time of text drawn by PixiJS, so that is what it uses (`TALKING.md`, section 4). The inventory is still open.
 - The test: one dialogue box and one full inventory, drawn both ways. Compare the time per frame, the time to open, the download, and the look of pixel art. If the core wins or HTML looks wrong, the core draws everything.
 
 ## Where to start, by topic

@@ -9,6 +9,7 @@
         { "scene": "door", "x": -110, "y": -90, "scripts": { "Door": { "to": "yard", "at": "things/door" } } },
         { "scene": "chest", "x": 120, "y": -60 },
         { "scene": "table", "x": 40, "y": 50 },
+        { "scene": "neighbour", "x": 130, "y": 80 },
         { "scene": "player", "x": -90, "y": 40 }
       ]
     }

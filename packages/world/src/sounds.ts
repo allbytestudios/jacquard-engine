@@ -69,12 +69,14 @@ export class Sounds extends Emitter<{ play: Heard; music: Music | undefined }> {
   /** How long the music that was stopped takes to fade out. */
   leaving = 1;
 
-  /** What goes on all the time in this room, such as wind, or a brook that is louder nearby. */
-  get around(): (Heard & { node: Sound })[] {
-    return this.world.soundNodes.filter((node) => node.playing && !node.music).map((node) => {
+  /** What goes on all the time in this room, such as wind, or a brook that is louder nearby. Also the pen, while someone's words appear. */
+  get around(): (Heard & { by: object })[] {
+    const { talk, project } = this.world, pen = project.talk?.sounds?.write;
+    const writing = pen !== undefined && talk.writing ? [{ by: talk, sound: pen, volume: this.file(pen).volume ?? 1, side: 0 }] : [];
+    return [...writing, ...this.world.soundNodes.filter((node) => node.playing && !node.music).map((node) => {
       const loud = node.volume * (this.file(node.sound).volume ?? 1);
-      return { node, sound: node.sound, ...(node.reach > 0 ? this.at(node.worldPosition, node.reach, loud) : { volume: loud, side: 0 }) };
-    });
+      return { by: node, sound: node.sound, ...(node.reach > 0 ? this.at(node.worldPosition, node.reach, loud) : { volume: loud, side: 0 }) };
+    })];
   }
 
   /** People hear from the middle of the screen. */

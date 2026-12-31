@@ -14,6 +14,18 @@ export interface Seen {
   onScreen: boolean;
 }
 
+/** What can be read of a conversation. */
+export interface Says {
+  who?: string;
+  /** Only the part that has appeared. */
+  text: string;
+  /** Whether that is all of this line. */
+  whole: boolean;
+  /** What the player can answer now, and which of these is chosen. */
+  choices?: readonly string[];
+  chosen?: number;
+}
+
 /** What someone who plays could see now, without backdrops. It is always one whole moment of the game. */
 export interface Look {
   step: number;
@@ -24,6 +36,8 @@ export interface Look {
   ready: boolean;
   player?: { x: number; y: number };
   sees: Seen[];
+  /** The conversation that is open. Until it is over, keys only work for it. */
+  says?: Says;
   /** The music, and what goes on in the room, such as wind. Only what is loud enough to hear. */
   hears: string[];
 }
@@ -60,6 +74,11 @@ export function lookAt(world: World): Look {
     look.player = { x: round(x), y: round(y) };
   }
   if (!ready) return look;
+  const { now } = world.talk;
+  if (now) {
+    const { line: { who }, text, whole, choices, chosen } = now;
+    look.says = { ...(who !== undefined && { who }), text, whole, ...(choices.length > 0 && { choices, chosen }) };
+  }
   look.hears.push(...world.sound.around.filter(({ volume }) => volume >= 0.01).map(({ sound }) => sound));
   const middle = camera?.center ?? { x: screen.width / 2, y: screen.height / 2 }, zoom = camera?.zoom ?? 1;
   for (const { node, path, visible } of all(world.root, "", true, true)) {

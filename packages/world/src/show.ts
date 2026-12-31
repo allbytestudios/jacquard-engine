@@ -1,9 +1,10 @@
-import { AssetLibrary, type AssetManifest } from "@jacquard-engine/assets";
+import { AssetLibrary, urlOf, type AssetManifest } from "@jacquard-engine/assets";
 import { AudioPlayer } from "@jacquard-engine/audio";
 import { GameLoop, KeyInput, type KeyBindings } from "@jacquard-engine/core";
 import { createRenderer, type RendererOptions } from "@jacquard-engine/render";
 import { defaultKeys } from "./default-keys";
 import type { Recording } from "./recording";
+import { TalkBox } from "./talk-box";
 import { World, type WorldOptions } from "./world";
 
 export interface GameView {
@@ -20,6 +21,8 @@ export interface GameView {
 export interface GameOptions extends Omit<WorldOptions, "keys" | "screen"> {
   images: AssetManifest["images"];
   sounds?: AssetManifest["sounds"];
+  /** Fonts by name, each with where to download it. A project uses them for its text. */
+  fonts?: Record<string, { url: string }>;
   screen: RendererOptions;
   /** What the picture is and how to play, for people who can't see it. */
   label: string;
@@ -35,15 +38,19 @@ export interface GameOptions extends Omit<WorldOptions, "keys" | "screen"> {
 }
 
 /** Opens a game on a page and starts it. The keys work while the page has the focus. */
-export async function showGame(host: HTMLElement, { images, sounds = {}, screen, label, keys: bindings = defaultKeys, browserMenu, background = false, onLost, replay, ...options }: GameOptions): Promise<GameView> {
+export async function showGame(host: HTMLElement, { images, sounds = {}, fonts = {}, screen, label, keys: bindings = defaultKeys, browserMenu, background = false, onLost, replay, ...options }: GameOptions): Promise<GameView> {
   // Pixel art is kept at its own size, so that its pixels can be enlarged without blurring them.
   const sharp = new Set(Object.values(options.project.sheets).filter(({ smooth }) => !(smooth ?? !screen.pixelArt)).map(({ image }) => image));
   // Only a drawing in lines gets sharper when it is loaded larger.
   const detail = (image: string) => (sharp.has(image) || "url" in (images[image] ?? {}) ? 1 : 2);
   const assets = new AssetLibrary({ images, sounds }, detail), audio = new AudioPlayer(sounds);
   const keys = new KeyInput(window, bindings);
-  let renderer;
+  let renderer, box: TalkBox | undefined;
+  // A game without its font still works, with a usual one.
+  const letters = Object.entries(fonts).map(([name, { url }]) => new FontFace(name, `url(${JSON.stringify(url)})`));
+  const noLetters = () => { for (const font of letters) document.fonts.delete(font); };
   try {
+    await Promise.all(letters.map((font) => font.load().then(() => document.fonts.add(font), reportError)));
     const world = await (replay ? World.replay({ ...options, keys }, replay) : World.open({ ...options, keys, screen }));
     renderer = await createRenderer(screen);
     const { canvas } = renderer;
@@ -117,8 +124,9 @@ export async function showGame(host: HTMLElement, { images, sounds = {}, screen,
         layer.draw(rows, count);
         curtain.alpha = world.fade;
         drawn.render();
+        box?.draw();
         audio.setPaused(loop.paused);
-        audio.setLoops(world.sound.around.map(({ node, sound, volume, side }) => ({ key: node, name: fileOf(sound), volume, side, group: groupOf(sound) })));
+        audio.setLoops(world.sound.around.map(({ by, sound, volume, side }) => ({ key: by, name: fileOf(sound), volume, side, group: groupOf(sound) })));
       },
     });
     const fileOf = (sound: string) => world.sound.file(sound).file, groupOf = (sound: string) => world.sound.file(sound).group ?? "effects";
@@ -136,6 +144,7 @@ export async function showGame(host: HTMLElement, { images, sounds = {}, screen,
     for (const what of ["pointerdown", "keydown"] as const) window.addEventListener(what, unlock);
     document.addEventListener("visibilitychange", hidden);
     host.append(canvas);
+    box = new TalkBox(canvas, world, (image) => images[image] && urlOf(images[image]), world.project.talk ?? {});
     loop.start();
     return {
       world, loop, audio,
@@ -147,6 +156,8 @@ export async function showGame(host: HTMLElement, { images, sounds = {}, screen,
         document.removeEventListener("visibilitychange", hidden);
         audio.destroy();
         keys.destroy();
+        box?.destroy();
+        noLetters();
         drawn.destroy();
       },
     };
@@ -154,6 +165,7 @@ export async function showGame(host: HTMLElement, { images, sounds = {}, screen,
     keys.destroy();
     audio.destroy();
     renderer?.destroy();
+    noLetters();
     throw error;
   }
 }

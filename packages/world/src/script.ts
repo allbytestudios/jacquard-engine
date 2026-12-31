@@ -1,6 +1,7 @@
 import { Emitter } from "@jacquard-engine/core";
 import type { AnyNode, Character, Node } from "./nodes";
 import type { Numbers, TweenOptions } from "./tweens";
+import type { TalkOptions } from "./talk";
 import type { World } from "./world";
 
 /**
@@ -35,6 +36,14 @@ export abstract class Script<On extends AnyNode = Node, Signals extends object =
    */
   tween<Target extends object>(target: Target, to: Numbers<Target>, seconds: number, options?: TweenOptions): () => void {
     return this.world.tweens.add(this, target, to, seconds, options);
+  }
+
+  /**
+   * Starts a conversation: `this.talk({ who: "Ben", lines: ["Hello!", "Tea?"], choices: ["Yes", "No"], then: (choice) => … })`. The player can't do anything else until
+   * it is over. There is one at a time: `world.talk.open` says if there is one. It is cancelled with its node. Gives a function that cancels it.
+   */
+  talk(options: TalkOptions): () => void {
+    return this.world.talk.start(this, options);
   }
 
   /** Once, when the whole scene is there. */

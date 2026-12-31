@@ -35,7 +35,7 @@ Estella has many of these as ready-made components. Godot mostly has the buildin
 | PLAY-016 | A dash costs 20 of the character's `Stamina`, if it has that, and during it no blow lands on its `Health`. | `E:docs/astro/src/content/docs/gameplay/physics-2d/characters.mdx` | no |
 | PLAY-017 | A key press is remembered until the next fixed step, so a quick tap between two steps isn't lost. | `E:docs/astro/src/content/docs/gameplay/physics-2d/characters.mdx` | no |
 | PLAY-018 | With `readKeyboard` false, something else gives the input through fields: a touch control, or the mind of an enemy. | `E:docs/astro/src/content/docs/gameplay/physics-2d/characters.mdx` | partly: only the keys of the whole game can be replaced |
-| PLAY-019 | `enabled` false stops the controller, for a conversation or a film. | `E:docs/astro/src/content/docs/gameplay/physics-2d/characters.mdx` | started: `Walk.locked` |
+| PLAY-019 | `enabled` false stops the controller, for a conversation or a film. | `E:docs/astro/src/content/docs/gameplay/physics-2d/characters.mdx` | yes: `Script.talk` for a conversation, `Walk.locked` for the rest |
 
 ## State machines (Estella)
 

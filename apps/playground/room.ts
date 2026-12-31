@@ -8,7 +8,9 @@ import door from "./room/door.json";
 import player from "./room/player.json";
 import files from "./room/project.json";
 import room from "./room/room.json";
+import neighbour from "./room/neighbour.json";
 import table from "./room/table.json";
+import { Neighbour } from "./room/neighbour";
 import yard from "./room/yard.json";
 
 // A small room for trying out walking, walls and depth, and a large yard behind its door. Open it at `#room`. The files in `room/` describe it; only its pictures are drawn in code.
@@ -36,7 +38,11 @@ function personRow(look: "down" | "up" | "right", walking: boolean) {
 const person = [true, false].flatMap((walking) => (["down", "up", "right"] as const).map((look) => personRow(look, walking)))
   .map((row, i) => `<g transform="translate(0 ${i * 56})">${row}</g>`);
 
+const face = (mouth: string) => svg(120, 120, `<circle cx="60" cy="125" r="45" fill="#c8553d"/><circle cx="60" cy="58" r="40" fill="#f0c9a0"/><path d="M20 58a40 40 0 0 1 80 0q-40-28-80 0" fill="#5b3a29"/><circle cx="46" cy="62" r="5"/><circle cx="74" cy="62" r="5"/><path d="${mouth}" stroke="#222" stroke-width="4" fill="none"/>`);
+
 const images: AssetManifest["images"] = {
+  neighbour: face("M48 80h24"), neighbourHappy: face("M44 76q16 14 32 0"),
+  frame: svg(48, 48, `<rect x="2" y="2" width="44" height="44" rx="8" fill="#f3e6c8" stroke="#6b4a2b" stroke-width="4"/>`),
   floor: svg(400, 300, `<rect width="400" height="300" fill="#4a3b33"/><rect x="20" y="60" width="360" height="220" fill="#b98d5f"/>
     ${Array.from({ length: 10 }, (_, i) => `<path d="M20 ${82 + i * 22}H380" stroke="#a67c50"/>`).join("")}<rect x="20" y="20" width="360" height="40" fill="#d8c7a3"/>`),
   table: svg(100, 70, `<rect x="8" y="30" width="8" height="38" fill="#5e3c22"/><rect x="84" y="30" width="8" height="38" fill="#5e3c22"/><rect width="100" height="42" rx="5" fill="#8a5a34"/>`),
@@ -52,14 +58,14 @@ const images: AssetManifest["images"] = {
 /** Many soft, short notes, so that it sounds a little like water. */
 const water = synthesize(Array.from({ length: 120 }, (_, i) => ({ pitch: 70 + ((i * 37) % 23), start: (i / 120) * 4, length: 0.12, volume: 0.08 })), 4, 22050, true);
 const sounds: AssetManifest["sounds"] = { water: { samples: water, sampleRate: 22050 } };
-const project = { ...files, scenes: { room, yard, player, table, chest, door } } as unknown as ProjectFile;
+const project = { ...files, scenes: { room, yard, player, neighbour, table, chest, door } } as unknown as ProjectFile;
 
-const scripts = { Walk, Chest, Door };
+const scripts = { Walk, Chest, Door, Neighbour };
 
 export async function mountRoom(host: HTMLElement): Promise<GameView> {
   const view = await showGame(host, {
     project, images, sounds, start: "room", scripts, screen: { width: 800, height: 600, background: "#0d1628" },
-    label: "A room. Walk with the arrow keys or W, A, S and D. Use things with E.",
+    label: "A room. Walk with the arrow keys or W, A, S and D. Use things with E, and talk to people with it.",
   });
   // For the browser checks.
   const reports: string[] = [];

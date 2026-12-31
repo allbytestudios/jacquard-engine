@@ -1910,6 +1910,40 @@ async function walksInARoom() {
   assert.deepEqual(await page.evaluate(() => window.room.reports.splice(0)), ["chest opened"]);
   await shot("room-chest");
 
+  // The neighbour turns round and asks something. The box is over the picture, and the arrows belong to it.
+  await page.evaluate(() => Object.assign(window.room.world.root.find("things/player"), { x: 105, y: 80 }));
+  await hold(["KeyD"], 0.1);
+  await hold(["KeyE"], 0.2);
+  const talk = page.locator(".talk"), said = () => page.evaluate(() => window.room.world.talk.now);
+  assert.ok((await said()).text.length > 5 && !(await said()).whole, "the letters appear one by one");
+  assert.match(await talk.getByRole("status").textContent(), /^Robin: Good morning!/);
+  assert.deepEqual(await talk.boundingBox(), box, "exactly over the picture");
+  await shot("room-talk");
+  const heights = async () => (await talk.locator("> div").first().boundingBox()).height;
+  const early = await heights();
+  await hold(["KeyE"], 0.1);
+  assert.equal(await heights(), early, "it has its size from the start");
+  await hold(["KeyE"], 1);
+  const answers = talk.getByRole("option"), chosen = talk.locator("[aria-selected=true]");
+  assert.deepEqual([await answers.allTextContents(), await chosen.textContent()], [["Yes, please", "No, thank you"], "Yes, please"]);
+  await shot("room-answers");
+  const stood = await walker();
+  await hold(["ArrowDown"], 0.3);
+  assert.equal(await chosen.textContent(), "No, thank you");
+  assert.deepEqual(await walker(), stood, "nobody walks away");
+  await hold(["ArrowUp"], 0.1);
+  await hold(["Enter"], 1);
+  assert.match(await talk.getByRole("status").textContent(), /kettle/);
+  // On a narrow page the box gets smaller with the picture.
+  await page.setViewportSize({ width: 500, height: 800 });
+  const small = await page.locator("canvas").boundingBox();
+  assert.ok(small.width < 520, `the picture fits: ${small.width}`);
+  await page.waitForFunction((width) => Math.abs(document.querySelector(".talk").getBoundingClientRect().width - width) < 1, small.width);
+  await shot("room-talk-narrow");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await hold(["KeyE"], 0.1);
+  await talk.waitFor({ state: "hidden" });
+
   // Through the door into the yard, where the camera follows him. He still holds the key, and doesn't walk back at once.
   await page.evaluate(() => Object.assign(window.room.world.root.find("things/player"), { x: -110, y: -50 }));
   const place = () => page.evaluate(() => {

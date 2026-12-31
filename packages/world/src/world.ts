@@ -8,6 +8,7 @@ import type { AnyScript, Scripts } from "./script";
 import { lookOf, plain, type Change as FromOutside, type Plain, type Recording } from "./recording";
 import { Sounds } from "./sounds";
 import { sheetsIn } from "./needs";
+import { checkTalk, Talk } from "./talk";
 import { Tweens } from "./tweens";
 import { Walk } from "./walk";
 
@@ -56,6 +57,8 @@ export class World extends Emitter<{ room: string; differs: number }> {
   readonly tweens = new Tweens();
   /** What there is to hear, and how to play a sound. */
   readonly sound: Sounds;
+  /** The conversation that is going on. A script starts one with `Script.talk`. */
+  readonly talk: Talk;
   private count = 0;
   private readonly controls: Controls;
   private readonly begun: Pick<Recording, "start" | "seed" | "memory">;
@@ -86,14 +89,16 @@ export class World extends Emitter<{ room: string; differs: number }> {
     this.controls = new Controls(options.keys ?? noKeys, replay?.entries);
     const { controls } = this;
     controls.begin(0);
-    // Nobody can do anything while the screen goes dark.
-    this.keys = { isDown: (action) => !this.next && controls.isDown(action), on: controls.on.bind(controls) };
+    // Nobody can do anything while the screen goes dark, and during a conversation nothing else.
+    this.keys = { isDown: (action) => !this.next && !this.talk.open && controls.isDown(action), on: controls.on.bind(controls) };
     this.layerNames = list(this.project.layers ?? ["walls", "people"], "layers").map((name) => text(name, "layers"));
     if (this.layerNames.length > 32) throw new FileError("layers", "there can be at most 32");
     this.sheets = Object.keys(object(this.project.sheets, "sheets"));
     for (const name of this.sheets) checkSheet(this.project.sheets[name]!, `sheet ${name}`);
     for (const [set, animations] of Object.entries(this.project.animations ?? {})) this.readAnimations(set, animations);
     this.sound = new Sounds(this);
+    checkTalk(this.project);
+    this.talk = new Talk(this.project.talk ?? {}, (sound) => this.sound.play(sound));
     this.current = options.start;
     this.top = buildScene(this, options.start, this);
     this.startMusic();
@@ -160,6 +165,7 @@ export class World extends Emitter<{ room: string; differs: number }> {
     if (this.next) return;
     named(this.project.scenes, scene, "scene", "go");
     this.next = { scene, at, who };
+    this.talk.cancel();
   }
 
   /** Makes a scene from its file and puts it in `parent`. Its scripts start with the next update. */
@@ -201,7 +207,12 @@ export class World extends Emitter<{ room: string; differs: number }> {
     this.dark = Math.max(0, this.dark - dt / FADE);
     this.core.begin(this.root.id);
     this.startScripts();
-    for (const action of pressed) if (!this.next) this.controls.emit("press", action);
+    this.talk.advance(dt);
+    for (const action of pressed) {
+      if (this.next) break;
+      if (this.talk.open) this.talk.press(action);
+      else this.controls.emit("press", action);
+    }
     this.timers.advance(dt);
     this.tweens.advance(dt);
     // A script may remove nodes that come later.
@@ -278,6 +289,7 @@ export class World extends Emitter<{ room: string; differs: number }> {
     for (const script of node.scripts) {
       this.timers.cancel(script);
       this.tweens.cancel(script);
+      this.talk.cancel(script);
     }
     for (const script of started) {
       script.removed();
@@ -315,7 +327,9 @@ export class World extends Emitter<{ room: string; differs: number }> {
   }
 
   private looks(): number {
-    return lookOf(this.current, this.drawing, [...this.nodes.values()].filter((node) => node instanceof Character), this.random);
+    const { line, text, choices, chosen } = this.talk.now ?? {};
+    const said = line ? JSON.stringify([line, text, choices, chosen]) : "";
+    return lookOf(this.current + said, this.drawing, [...this.nodes.values()].filter((node) => node instanceof Character), this.random);
   }
 
   private carryOut(change: FromOutside): void {
